@@ -1,0 +1,50 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CycloCoach H5-D8.8</title><style>body{font:16px system-ui;background:#f0f4f8;color:#142c43;margin:20px}section{background:white;padding:16px;border-radius:12px;margin:12px 0}button{font:inherit;background:#142c43;color:white;padding:14px;border:0;border-radius:8px;max-width:100%}button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere}li{margin:.5em 0}</style></head><body><h1>Banc H5-D8.8</h1><p>Tests de résistance. H4 et H5-D86-SCRATCH en lecture seule. Écritures uniquement dans une troisième base temporaire, supprimée en fin de test. Aucun envoi des données.</p><section><p>Deux FIT de la base isolée servent à créer des sauvegardes de test en mémoire. Aucun fichier à sélectionner.</p><button id="run" disabled>Lancer les tests de résistance</button></section><p id="status" role="status">Initialisation…</p><pre id="result"></pre><script type="module">
+const $=id=>document.getElementById(id);
+try {
+const [{snapshot,hash,restore,encodeBackup},{decodeFullBackup},{advanced},{validateGrid}]=await Promise.all([import('./backup.mjs'),import('./full-backup.mjs'),import('./advanced.mjs'),import('./grid-history.mjs')]);
+const SOURCE='CycloCoach-H4-TEST', SCRATCH='CycloCoach-H5-D86-SCRATCH';
+const profile=Object.freeze({rest:55,max:172,threshold:158});
+const limits=[.6,.7,.8,.9,.95,1].map(x=>Math.round(profile.rest+x*(profile.max-profile.rest)));
+const matching=c=>Array.isArray(c?.zones)&&c.zones.length===limits.length&&c.zones.every((z,i)=>z?.upper===limits[i]&&z.lower===(i?limits[i-1]+1:0));
+function canon(x){return Array.isArray(x)?x.map(canon):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canon(x[k])])):x;}
+const stable=x=>JSON.stringify(canon(x));
+const equal=(a,b)=>stable(a)===stable(b);
+const require=(ok,msg)=>{if(!ok)throw Error(msg)};
+function open(name,temp){return new Promise((ok,fail)=>{const q=indexedDB.open(name);q.onupgradeneeded=()=>{if(!temp||!name.startsWith('CycloCoach-H5-D88-TEMP-')||name===SOURCE||name===SCRATCH){q.transaction.abort();return;}for(const n of ['rides','settings'])q.result.createObjectStore(n,{keyPath:'id'});};q.onerror=()=>fail(q.error);q.onsuccess=()=>ok(q.result);});}
+async function read(name){const db=await open(name,false);try{return await snapshot(db)}finally{db.close()}}
+async function fingerprint(data){const rides=[];for(const r of data.rides){rides.push({id:r.id,fit:await hash(r.buffer),report:await hash(new TextEncoder().encode(stable(r.report))),meta:stable(Object.fromEntries(Object.entries(r).filter(([k])=>k!=='buffer'&&k!=='report')))});}rides.sort((a,b)=>a.id.localeCompare(b.id));return {rides,settings:stable([...data.settings].sort((a,b)=>a.id.localeCompare(b.id)))};}
+function drop(name){return new Promise((ok,fail)=>{const q=indexedDB.deleteDatabase(name);q.onsuccess=()=>ok(true);q.onerror=()=>fail(q.error);q.onblocked=()=>fail(Error('Suppression temporaire bloquée'));});}
+$('run').onclick=async()=>{
+ $('run').disabled=true;const tests=[];let temp=null,tempName=null,beforeSource,beforeScratch,afterSource,afterScratch,cleanup=null,globalError=null;
+ const display=()=>{$('result').textContent=JSON.stringify({version:'H5-D8.8',reussis:tests.filter(x=>x.ok).length,total:tests.length,tests,sourceInchangee:beforeSource&&afterSource?equal(beforeSource,afterSource):null,baseIsoleeInchangee:beforeScratch&&afterScratch?equal(beforeScratch,afterScratch):null,baseTemporaireSupprimee:cleanup,erreur:globalError},null,2);};
+ async function test(n,fn){$('status').textContent='Test : '+n;try{const detail=await fn();tests.push({test:n,ok:true,detail});}catch(e){tests.push({test:n,ok:false,detail:String(e.message||e)});}display();}
+ try{
+ $('status').textContent='Empreintes initiales…';beforeSource=await fingerprint(await read(SOURCE));const data=await read(SCRATCH);beforeScratch=await fingerprint(data);require(data.rides.length>=2,'Deux FIT restaurés sont nécessaires');
+ const fixture=JSON.parse(encodeBackup(data.rides.slice(0,2),[{id:'profile',value:profile}]));fixture.version=2;
+ const expected=fixture.rides.map(r=>r.id).sort();const variant=fn=>{const v=JSON.parse(JSON.stringify(fixture));fn(v);return JSON.stringify(v);};
+ tempName='CycloCoach-H5-D88-TEMP-'+crypto.randomUUID();temp=await open(tempName,true);
+ function guard(){require(temp?.name===tempName&&tempName.startsWith('CycloCoach-H5-D88-TEMP-')&&tempName!==SOURCE&&tempName!==SCRATCH,'Destination interdite');}
+ async function workflow(text,confirmed){guard();const d=await decodeFullBackup(text);require(equal(d.rides.map(r=>r.id).sort(),expected),'Inventaire de test incomplet ou différent');if(!confirmed)return {annule:true};for(const r of d.rides){if(!matching(r.report?.cardiac)){const targets=r.report?.bands?.map(b=>b.target);const c=advanced(r.buffer,profile,targets?validateGrid(targets):undefined);require(matching(c?.cardiac),'Zones incompatibles');r.report={...r.report,cardiac:c.cardiac};}}await restore(temp,d);return {rides:d.rides.length,settings:d.settings.length};}
+ const state=async()=>fingerprint(await snapshot(temp));
+ let baseline;
+ await test('01 — Restauration témoin',async()=>{const r=await workflow(JSON.stringify(fixture),true);baseline=await state();require(equal(baseline.rides.map(r=>r.id),expected)&&baseline.rides.every(r=>r.id===r.fit),'FIT témoins non conformes');require(r.rides===2&&r.settings===1,'Nombre inattendu');return r;});
+ require(baseline&&baseline.rides.length===2,'Témoin absent : tests suivants non fiables');
+ async function refused(text,pattern){const old=await state();let err;try{await workflow(text,true);}catch(e){err=String(e.message||e);}require(equal(old,await state()),'La base temporaire a changé malgré le refus');require(err&&pattern.test(err),'Refus attendu non observé : '+(err??'accepté'));return err;}
+ await test('02 — Version incompatible',()=>refused(variant(v=>v.version=999),/incompatible/i));
+ await test('03 — FIT altéré, empreinte inchangée',()=>refused(variant(v=>{const f=v.rides[0].fit;v.rides[0].fit=(f.slice(0,2)==='00'?'01':'00')+f.slice(2);}),/empreinte/i));
+ await test('04 — Sauvegarde structurellement incomplète',()=>refused(variant(v=>delete v.rides),/incompatible/i));
+ await test('05 — Sauvegarde valide mais partielle (inventaire connu)',()=>refused(variant(v=>v.rides.pop()),/inventaire/i));
+ await test('06 — Doublon FIT',()=>refused(variant(v=>v.rides.push(v.rides[0])),/doublon|empreinte/i));
+ await test('07 — Annulation simulée',async()=>{const old=await state();const r=await workflow(JSON.stringify(fixture),false);require(r.annule&&equal(old,await state()),'Annulation non conforme');return 'Aucune écriture';});
+ await test('08 — Échec d’écriture / transaction annulée',async()=>{guard();const old=await state();const d=await decodeFullBackup(JSON.stringify(fixture));d.settings.push({id:'fault-injection',value:()=>{}});let err;try{await restore(temp,d);}catch(e){err=e;}require(equal(old,await state()),'Transaction non atomique : données modifiées');require(err,'La transaction aurait dû échouer');return (err.name||'Erreur')+' : données précédentes intactes';});
+ await test('09 — Restauration répétée sans double comptage',async()=>{await workflow(JSON.stringify(fixture),true);const first=await state();await workflow(JSON.stringify(fixture),true);require(first.rides.length===2&&equal(first,await state())&&equal(first,baseline),'Écart après répétition');return '2 FIT, aucun doublon';});
+ }catch(e){globalError=String(e.message||e);}finally{
+ $('status').textContent='Contrôles finaux…';
+ if(temp)temp.close();if(tempName)try{cleanup=await drop(tempName)}catch(e){cleanup=false;globalError=(globalError?globalError+' ; ':'')+e.message;}
+ try{if(beforeSource)afterSource=await fingerprint(await read(SOURCE));if(beforeScratch)afterScratch=await fingerprint(await read(SCRATCH));}catch(e){globalError=(globalError?globalError+' ; ':'')+e.message;}
+ const ok=tests.length===9&&tests.every(t=>t.ok)&&beforeSource&&afterSource&&equal(beforeSource,afterSource)&&beforeScratch&&afterScratch&&equal(beforeScratch,afterScratch)&&cleanup===true&&!globalError;
+ $('status').textContent=ok?'Terminé — 9/9 tests réussis, bases intactes':'Terminé — validation non acquise';display();$('run').disabled=false;
+ }
+};$('run').disabled=false;$('status').textContent='Prêt';
+}catch(e){$('status').textContent='Erreur de chargement : '+e.message;}
+</script></body></html>
