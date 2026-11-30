@@ -1,0 +1,2 @@
+export function validateGrid(g){if(!Array.isArray(g)||g.length!==7||g.some(r=>!Array.isArray(r)||r.length!==4||r.some(n=>!Number.isInteger(n)||n<40||n>140)||!(r[0]<r[1]&&r[1]<=r[2]&&r[2]<r[3])))throw Error('Grille invalide : vérifier les seuils et les cibles.');return g.map(r=>[...r]);}
+export function validateGridHistory(h){if(!Array.isArray(h)||h.some(v=>!v||!Number.isFinite(Date.parse(v.date))))throw Error('Historique de grille invalide');return h.map(v=>({date:new Date(v.date).toISOString(),grid:validateGrid(v.grid)}));}

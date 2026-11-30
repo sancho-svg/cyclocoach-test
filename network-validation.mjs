@@ -1,0 +1,12 @@
+import {loadGeography} from './geographic-data.mjs';
+import {searchCardinals} from './cardinal-search.mjs';
+import {meters} from './route.mjs';
+export const scenarios=[[25,30,50,100],[30,40,200,300],[45,55,400,500],[45,55,700,900],[65,75,300,400],[75,85,800,1000],[95,105,500,700],[100,110,1200,1500]];
+export function diagnose(graph,origin){
+ const eligible=graph.edges.filter(e=>Number.isFinite(e.gain));const outgoing=new Map(),incoming=new Map();for(const e of eligible){for(const [m,a,b] of [[outgoing,e.fromNode,e.toNode],[incoming,e.toNode,e.fromNode]]){if(!m.has(a))m.set(a,[]);m.get(a).push(b);}}
+ let start=null,offset=Infinity;for(const id of outgoing.keys()){if(!incoming.has(id))continue;const d=meters(origin,graph.nodes.get(id));if(d<offset){start=id;offset=d;}}
+ const visit=m=>{const seen=new Set(),queue=start===null?[]:[start];for(let i=0;i<queue.length;i++){const id=queue[i];if(seen.has(id))continue;seen.add(id);for(const n of m.get(id)??[])if(!seen.has(n))queue.push(n);}return seen;};const a=visit(outgoing),b=visit(incoming);const connected=new Set([...a].filter(id=>b.has(id)));return {start,offsetM:Number.isFinite(offset)?offset:null,eligibleEdges:eligible.length,returnableNodes:connected.size,returnableKm:eligible.filter(e=>connected.has(e.fromNode)&&connected.has(e.toNode)).reduce((s,e)=>s+e.length/1000,0),rejected:graph.rejected};
+}
+export async function validateNetwork(origin,radiusKm,{fetcher,cache,maxOffsetM=0,targets=scenarios,onProgress=()=>{},searchOptions={}}={}){
+ const geo=await loadGeography(origin,radiusKm,{fetcher,cache});const diagnostic=diagnose(geo.graph,origin);if(diagnostic.start===null||diagnostic.offsetM>maxOffsetM)return {status:'departure-unconfirmed',diagnostic,results:[]};const results=[];for(const [minKm,maxKm,minGain,maxGain] of targets){const target={minKm,maxKm,minGain,maxGain},t=performance.now();const r=searchCardinals(geo.graph,diagnostic.start,target,searchOptions);const result={target,elapsedMs:Math.round(performance.now()-t),total:r.total,minimumMet:r.minimumMet,sectors:Object.fromEntries(Object.entries(r.sectors).map(([d,s])=>[d,{count:s.accepted.length,limited:s.limited,routes:s.accepted.map(a=>({km:a.audit.km,gain:a.audit.gain,robust:a.robust}))}]))};results.push(result);onProgress(result);await new Promise(resolve=>setTimeout(resolve,0));}return {status:'completed',diagnostic,results,source:geo.source,cached:geo.cached};
+}
