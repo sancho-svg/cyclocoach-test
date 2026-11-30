@@ -1,3 +1,4 @@
+import {demoData,overview} from './d57-session-bench.mjs?v=h5d57';
 import {elevationTotals,elevationPeriods} from './elevation-totals.mjs?v=h5d4';
 import {renderComparison} from './consolidation-view.mjs?v=h5d33';
 import {demoRows,loadLinks,saveLink,pairState} from './pair-links.mjs?v=h5d33';
@@ -30,3 +31,6 @@ async function showLinks(demo){const host=$('linkList');host.replaceChildren();c
 for(const [id,demo] of [['realLinks',false],['demoLinks',true]])$(id).onclick=async()=>{if(busy)return;busy=true;try{await showLinks(demo);}catch(e){$('linkStatus').textContent=e.message;}finally{busy=false;}};
 
 $('elevationDemo').onclick=()=>{const rows=[{date:"2026-01-01T10:00:00Z",activity:{type:"road"},summary:{gain:450}},...demoRows().slice(0,2).map(r=>r.report),{date:"2026-01-01T10:00:00Z",activity:{type:"unknown"},summary:{gain:900}}];$('elevationDemoResult').textContent=JSON.stringify(elevationTotals(rows),null,2);};
+
+$('uniqueReal').onclick=async()=>{if(busy)return;busy=true;try{const rows=await allRides(db),c=await loadClassifications(db),d=await loadCorrections(db),links=await loadLinks(db,false);const effective=rows.map(r=>({id:r.id,report:classifiedReport(correctedReport(r.report,d[r.id]),c[r.id])}));$('uniqueResult').textContent=JSON.stringify(overview(effective,links,new Date().toISOString()),null,2);}catch(e){$('uniqueResult').textContent='Erreur : '+e.message;}finally{busy=false;}};
+$('uniqueDemo').onclick=async()=>{if(busy)return;busy=true;try{const rows=demoData(),now='2026-01-03T12:00:00Z',links=(await loadLinks(db,true)).filter(l=>l.a==='demo-0'&&l.b==='demo-1'||l.a==='demo-1'&&l.b==='demo-0');$('uniqueResult').textContent=JSON.stringify({avant:overview(rows,[],now),apres:overview(rows,[{a:'demo-0',b:'demo-1',reason:'Simulation isolée'}],now),lienConfirme:links.length===1,etatEnregistre:overview(rows,links,now)},null,2);}catch(e){$('uniqueResult').textContent='Erreur : '+e.message;}finally{busy=false;}};
