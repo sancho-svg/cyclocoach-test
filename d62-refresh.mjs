@@ -1,0 +1,3 @@
+import {overview,demoData} from './d57-session-bench.mjs';
+export function demoOverview(links){const rows=demoData(),now='2026-01-03T12:00:00Z';const selected=links.filter(l=>[l.a,l.b].includes('demo-0')&&[l.a,l.b].includes('demo-1'));return {avant:overview(rows,[],now),apres:overview(rows,[{a:'demo-0',b:'demo-1',reason:'Simulation isolée'}],now),lienConfirme:selected.length===1,etatEnregistre:overview(rows,selected,now),autreLienSimule:links.length!==selected.length};}
+export async function refreshAfterLink({demo,showLinks,refresh,renderUnique}){await renderUnique(demo);await showLinks(demo);await refresh();}
