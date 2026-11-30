@@ -1,0 +1,2 @@
+const status=document.getElementById('offlineStatus');
+if('serviceWorker' in navigator){try{const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;status.textContent='Ressources hors connexion préparées (à tester en mode avion).';}catch(e){status.textContent='Mode hors connexion non préparé : '+e.message;}}else status.textContent='Mode hors connexion indisponible.';
