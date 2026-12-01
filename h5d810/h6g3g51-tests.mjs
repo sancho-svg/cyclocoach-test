@@ -1,0 +1,26 @@
+import {mapData,selectSegment,nearestWeather,safeMapSummary,towards,tileURL} from './h6g3g51-map.mjs';
+import {tests as prior} from './h6g3g4-tests.mjs';
+const a={lat:49,lon:0,ele:100},b={lat:49.01,lon:0,ele:110},c={lat:49.01,lon:.01,ele:110};
+const segment=(a,b,k,grade,band)=>({a,b,path:[a,b],kmStart:k,kmEnd:k+1,grade,band,start:k*60000,end:(k+1)*60000});
+const p={segments:[segment(a,b,0,1,2),segment(b,c,1,0,1),segment(c,a,2,null,8)]};
+const w={details:[{a,b,km:1,start:0,end:60000,wind:{type:'face'},weather:{wind_speed_10m:10,wind_direction_10m:0,wind_gusts_10m:20}}]};
+export async function tests(){const details=[];const check=async(nom,fn)=>{try{if(!await fn())throw Error('résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};const reject=fn=>{try{fn();return false;}catch{return true;}};const d=mapData(p,w);
+await check('Distance conservée',()=>d.km===3&&d.segments.length===3);
+await check('Pente connue et cadence cohérente',()=>d.segments[0].band===2&&d.segments[0].cadence==='93–96');
+await check('Pente inconnue en gris, aucune cadence inventée',()=>d.segments[2].color==='#9ca3af'&&d.segments[2].cadence===null);
+await check('Pas de modification du profil',()=>!('color' in p.segments[0]));
+await check('Géométrie originale des virages conservée',()=>d.segments[0].path[0]===a&&d.segments[0].path[1]===b);
+await check('Flèche cycliste orientée nord',()=>Math.abs(d.arrows[0].cap)<.01);
+await check('Vent venant du nord fléché vers le sud',()=>d.winds[0].cap===180);
+await check('Vent venant du sud fléché vers le nord',()=>towards(180)===0);
+await check('Origine 360 et angle invalide',()=>towards(360)===180&&towards(null)===null&&towards(-1)===null);
+await check('Aucune météo inventée',()=>mapData(p).winds.length===0);
+await check('Vent incomplet non fléché',()=>mapData(p,{details:[{...w.details[0],wind:null}]}).winds.length===0);
+await check('Sélection de portion par kilomètre',()=>selectSegment(d,1.5)===d.segments[1]);
+await check('Sélection hors limites bornée',()=>selectSegment(d,-1)===d.segments[0]&&selectSegment(d,100)===d.segments[2]);
+await check('Météo associée à la bonne heure',()=>nearestWeather(w,d.segments[0])===w.details[0]&&nearestWeather(w,d.segments[1])===null);
+await check('Profil vide ou coordonnée invalide refusés',()=>reject(()=>mapData({segments:[]}))&&reject(()=>mapData({segments:[segment({...a,lat:999},b,0,1,2)]})));
+await check('Diagnostic sans géométrie',()=>{const s=JSON.stringify(safeMapSummary(d));return !/"lat"|"lon"|"path"|"point"/.test(s)&&safeMapSummary(d).flechesVent===1;});
+await check('URL officielle des tuiles',()=>tileURL==='https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+await check('28 contrôles G4 et précédents conservés',async()=>{const x=await prior();return x.reussis===28&&x.echecs===0;});
+const reussis=details.filter(x=>x.ok).length;return {version:'H6-G3G5.1',tests:details.length,reussis,echecs:details.length-reussis,details,ecrituresFIT:0,ecrituresSuivi:0,ecrituresStockage:0};}
