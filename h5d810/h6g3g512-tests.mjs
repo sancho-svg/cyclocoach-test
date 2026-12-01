@@ -1,0 +1,15 @@
+import {tests as previous} from './h6g3g511-tests.mjs';
+import {initialView,mapData,mountMap} from './h6g3g512-map.mjs';
+const a={lat:48,lon:0,ele:100},b={lat:48.005,lon:0,ele:110},c={lat:48.005,lon:.006,ele:120};
+const seg=(a,b,k)=>({a,b,path:[a,b],kmStart:k,kmEnd:k+1,grade:1,band:2,start:Date.UTC(2026,0,1)+k*60000,end:Date.UTC(2026,0,1)+(k+1)*60000});
+const profile={segments:[seg(a,b,0),seg(b,c,1),seg(c,a,2)]};
+const data=mapData(profile);
+export async function tests(){const old=await previous(),details=[...old.details];const check=(nom,fn)=>{try{if(!fn())throw Error('résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};const reject=fn=>{try{fn();return false;}catch{return true;}};
+const bounds={isValid:()=>true};const L={latLngBounds:pts=>{if(pts.length!==6)throw Error('tracé incomplet');return bounds;}};let fit=0,opts=null;const map={getSize:()=>({x:320,y:360}),fitBounds(b,o){if(b!==bounds)throw Error('emprise');fit++;opts=o;}};
+check('Cadrage initial valide avant ajout des couches',()=>initialView(map,L,data)===bounds&&fit===1);
+check('Cadrage sans animation et zoom borné',()=>opts.animate===false&&opts.maxZoom===18&&opts.padding[0]===20);
+check('Emprise invalide refusée avant cadrage',()=>reject(()=>initialView(map,{latLngBounds:()=>({isValid:()=>false})},data))&&fit===1);
+check('Conteneur sans dimensions refusé avant cadrage',()=>reject(()=>initialView({...map,getSize:()=>({x:0,y:0})},L,data))&&fit===1);
+const reussis=details.filter(x=>x.ok).length;return {...old,version:'H6-G3G5.1.2',tests:details.length,reussis,echecs:details.length-reussis,details};}
+// Actual rendering test in the browser, only after consent, no tile layer or route requests.
+export function browserSmoke(L){const host=document.createElement('div');host.className='cc-smoke-host';host.style.cssText='position:fixed;left:-10000px;top:0;width:320px;';host.innerHTML='<div class="map-canvas" style="height:320px;width:320px"></div><p class="map-info"></p><input class="map-km" type="range"><button class="map-fit"></button><svg class="map-profile"></svg><input type="checkbox" data-layer="slope"><input type="checkbox" data-layer="direction"><input type="checkbox" data-layer="wind"><input type="checkbox" data-layer="rain">';document.body.append(host);let instance=null;try{for(let i=0;i<2;i++){instance=mountMap(host,L,{profile,weather:null},()=>{},{withTiles:false});if(!instance.map.getBounds().contains([b.lat,b.lon])||!host.querySelector('.leaflet-overlay-pane path'))throw Error('Tracé ou cadrage absent');const slider=host.querySelector('.map-km');slider.value=1.5;slider.oninput();if(!host.querySelector('.map-info').textContent.includes('Km 1–2'))throw Error('Sélection de portion incorrecte');const slope=host.querySelector('[data-layer="slope"]');slope.checked=false;slope.onchange();slope.checked=true;slope.onchange();instance.resize();instance.destroy();instance=null;}return 'Rendu Leaflet réel : 2 ouvertures, tracé SVG, cadrage, sélection, couches et fermeture réussis · aucune tuile demandée.';}finally{instance?.destroy();host.remove();}}
