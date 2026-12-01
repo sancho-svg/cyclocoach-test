@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102b3a"><title>CycloCoach AI — Accueil H6-G1</title>
+<style>
+:root{color-scheme:light;--ink:#173340;--muted:#52717d;--accent:#08796b;--line:#d7e3e6;--bg:#eef3f4}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}header{background:#102b3a;color:#fff;padding:22px 18px}header h1{margin:5px 0;font-size:1.9rem}header p{margin:0}main{max-width:780px;margin:auto;padding:14px}section{margin:0 0 16px}h2{font-size:1.13rem;margin:0 0 10px}p{margin:8px 0}.panel,.tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{color:var(--ink);text-decoration:none;display:flex;flex-direction:column;gap:5px;min-height:104px;overflow-wrap:anywhere}.tile strong{font-size:1rem}.tile small,small{font-size:.83rem;color:var(--muted)}.primary{background:#08796b;color:white;border-color:#08796b}.primary small{color:#e7f5f3}.tag{font-size:.76rem;color:#52717d;display:block}.primary .tag{color:#fff}button{font:inherit;background:#08796b;color:white;border:0;border-radius:8px;padding:12px;min-height:44px;margin:5px 4px 5px 0}button.secondary{background:white;color:#075e55;border:1px solid #08796b}button:disabled{opacity:.6}a:focus-visible,button:focus-visible{outline:3px solid #e59f34;outline-offset:3px}pre{font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}footer{padding:12px 0;color:var(--muted);font-size:.83rem}details{margin-top:10px}summary{cursor:pointer} @media(max-width:310px){.tiles{grid-template-columns:1fr}}
+</style></head><body>
+<header><small style="color:#d6e8ed">H6-G1 · accueil candidat</small><h1>CycloCoach AI</h1><p>Tes sorties, tes progrès, ton coach.</p></header>
+<main>
+<section class="panel" aria-labelledby="offline-title"><h2 id="offline-title">État du mode hors connexion</h2><p id="network"></p><p id="status" role="status" aria-live="polite">Contrôle du cache…</p><button id="prepare">Préparer / mettre à jour en ligne</button><button id="check" class="secondary">Vérifier le cache</button><details><summary>Rapport technique</summary><pre id="report"></pre></details><small>Ressources publiques uniquement. Les FIT restent sur le téléphone. La présence du cache ne garantit pas toutes les fonctions hors connexion.</small></section>
+<section aria-labelledby="today-title"><h2 id="today-title">Mon entraînement</h2><div class="tiles">
+<a class="tile primary" href="h6e4.html"><strong>Mon coach</strong><small>Prescription du jour, sensations et orientations</small></a>
+<a class="tile" href="h6e4.html#days"><strong>Mes disponibilités</strong><small>Choisir les jours ; le coach décide de la séance</small></a>
+<a class="tile" href="h6e4.html#tracking"><strong>Prescrit / réalisé</strong><small>Prescriptions conservées et suivi des sorties</small></a>
+<a class="tile" href="h6e4.html#printLab"><strong>Ma fiche de cadence</strong><small>Grille de référence et observations imprimables</small></a>
+</div></section>
+<section aria-labelledby="results-title"><h2 id="results-title">Mes performances</h2><div class="tiles">
+<a class="tile" href="h6a.html#dashboard"><strong>Tableau de bord</strong><small>Distance, dénivelé, durée et charge</small></a>
+<a class="tile" href="h6b.html#history"><strong>Historique et analyse complète</strong><small>Analyse individuelle en 12 rubriques</small></a>
+<a class="tile" href="h6c.html#progress"><strong>Mes progressions</strong><small>Courbes, records et comparaisons</small></a>
+<a class="tile" href="h6e3.html"><strong>Laboratoire des cadences</strong><small>Vitesse, VAM, FC et évolution dans le temps</small></a>
+<a class="tile" href="h6c.html#profile"><strong>Mon profil</strong><small>Références cardiaques en lecture seule</small></a>
+</div></section>
+<section aria-labelledby="data-title"><h2 id="data-title">Mes données</h2><div class="tiles">
+<a class="tile" href="backup.html"><strong>Sauvegarder mes FIT</strong><small>Export complet et contrôle d’intégrité</small></a>
+<a class="tile" href="h6e4.html#exportTrack"><strong>Sauvegarder mon suivi</strong><small>Exports séparés du suivi et des disponibilités</small></a>
+<a class="tile" href="index.html#files"><strong>Importer mes FIT</strong><span class="tag">Import pilote · à valider</span><small>Accès au banc existant. Sauvegarder avant tout nouvel import.</small></a>
+<a class="tile" href="h6f1.html"><strong>Diagnostic hors connexion</strong><small>Contrôle des 86 ressources H6-F1</small></a>
+</div><p><small>Pour le test H6-G1, ne sélectionne pas encore de nouveau FIT. Les imports, restaurations et associations réelles seront testés séparément.</small></p></section>
+<section class="panel"><h2>Navigation</h2><p>Les modules s’ouvrent dans le même onglet. Utilise le bouton Retour de Chrome pour revenir au menu. Cette version ne modifie pas les pages existantes et n’installe pas encore l’application définitive.</p></section>
+<footer>H6-G1 · Menu seul, sans accès direct à la base. Aucune suppression de cache. Conserver les trois sauvegardes locales. Ne pas publier les données personnelles sur GitHub.</footer></main>
+<script type="module">
+const $=id=>document.getElementById(id);let busy=false;
+function network(){$('network').textContent=navigator.onLine?'Connexion signalée par Chrome : en ligne.':'Connexion signalée par Chrome : hors ligne.';}
+function ask(w,type,timeout=4000){return new Promise((resolve,reject)=>{const ch=new MessageChannel();const timer=setTimeout(()=>{ch.port1.close();reject(Error('Le service worker H6-G1 ne répond pas.'));},timeout);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();e.data?.error?reject(Error(e.data.error)):resolve(e.data);};try{w.postMessage({type},[ch.port2]);}catch(e){clearTimeout(timer);ch.port1.close();reject(e);}});}
+function controller(){return navigator.serviceWorker?.controller;}
+function report(r){if(r?.version!=='H6-G1'||r.total!==87||!Array.isArray(r.missing)||r.present+r.missing.length!==r.total)throw Error('Rapport H6-G1 non reconnu.');$('report').textContent=JSON.stringify(r,null,2);$('status').textContent=r.present===r.total?'Cache H6-G1 complet : 87/87 ressources. Test réel en mode avion nécessaire.':`Cache H6-G1 incomplet : ${r.present}/${r.total}.`;}
+async function check(){const w=controller();if(!w)throw Error('Pas de service worker actif. Prépare en ligne.');report(await ask(w,'H6G1_CHECK'));}
+async function prepare(){if(!navigator.onLine)throw Error('Réactive Internet pour préparer la mise à jour.');if(!('serviceWorker'in navigator))throw Error('Service worker indisponible.');$('status').textContent='Préparation des ressources publiques…';await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(r=>r.update());const until=Date.now()+60000;while(Date.now()<until){const w=controller();if(w){let r;try{r=await ask(w,'H6G1_CHECK',1500);}catch{}if(r?.version==='H6-G1'){report(r.present===r.total?r:await ask(w,'H6G1_PREPARE',45000));return;}}await new Promise(r=>setTimeout(r,300));}throw Error('H6-G1 non actif. Vérifie le déploiement, puis réessaie en ligne.');}
+async function run(fn){if(busy)return;busy=true;$('prepare').disabled=$('check').disabled=true;try{await fn();}catch(e){$('status').textContent='Non confirmé : '+e.message;$('report').textContent='';}finally{busy=false;$('prepare').disabled=$('check').disabled=false;}}
+$('prepare').onclick=()=>run(prepare);$('check').onclick=()=>run(check);addEventListener('online',network);addEventListener('offline',network);network();run(check);
+</script></body></html>
