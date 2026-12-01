@@ -1,0 +1,23 @@
+import {tests as previous,browserSmoke} from './h6g3g53f1-tests.mjs';
+import {detectRepeats,repeatReport} from './h6g3g6a-repeat.mjs';
+export {browserSmoke};
+const p=(x,y)=>({lat:48+y/111194.9266,lon:x/(111194.9266*Math.cos(48*Math.PI/180)),ele:null});
+const route=(...pairs)=>({label:'Test',pts:pairs.map(([x,y])=>p(x,y))});
+const near=(x,y,t=12)=>Math.abs(x-y)<=t;
+const refused=f=>{try{f();return false;}catch{return true;}};
+export async function tests(){const old=await previous(),details=[...old.details],check=(nom,fn)=>{try{if(!fn())throw Error('Résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};
+check('Boucle simple : aucune répétition',()=>detectRepeats(route([0,0],[300,0],[300,300],[0,300],[0,0])).metresRepetes===0);
+check('Aller-retour : sens inverse détecté, voisinage du demi-tour exclu',()=>{const r=detectRepeats(route([0,0],[300,0],[0,0]));return near(r.metresSensInverse,280)&&r.metresMemeSens===0;});
+check('Même route parcourue deux fois dans le même sens',()=>{const r=detectRepeats(route([0,0],[300,0],[300,300],[0,300],[0,0],[300,0]));return near(r.metresMemeSens,300)&&r.metresSensInverse===0;});
+check('Découpage différent des mêmes arêtes',()=>{const r=detectRepeats(route([0,0],[300,0],[217,0],[123,0],[0,0]));return near(r.metresSensInverse,280);});
+check('Décalage latéral faible détecté',()=>detectRepeats(route([0,0],[300,0],[300,5],[0,5])).metresSensInverse>250);
+check('Routes parallèles séparées de 15 m non assimilées',()=>detectRepeats(route([0,0],[300,0],[300,15],[0,15])).metresRepetes===0);
+check('Croisement perpendiculaire non assimilé à une répétition',()=>detectRepeats(route([-300,0],[300,0],[300,300],[0,300],[0,-300])).metresRepetes===0);
+check('Chevauchement trop court écarté',()=>detectRepeats(route([0,0],[300,0],[300,200],[30,200],[30,0],[0,0])).metresRepetes===0);
+check('Triple passage : compter chaque portion répétée une seule fois',()=>{const r=detectRepeats(route([0,0],[300,0],[0,0],[300,0]));return r.metresRepetes>530&&r.metresRepetes<610&&near(r.metresRepetes,r.metresMemeSens+r.metresSensInverse,.001)&&r.partRepetee<=1;});
+check('Points identiques ignorés sans altérer la distance',()=>{const a=detectRepeats(route([0,0],[300,0],[0,0])),b=detectRepeats(route([0,0],[0,0],[300,0],[300,0],[0,0]));return near(a.metresRepetes,b.metresRepetes,.001)&&near(a.distanceGeometriqueMetres,b.distanceGeometriqueMetres,.001);});
+check('Géométrie invalide, distance nulle ou lacune refusées',()=>refused(()=>detectRepeats({pts:[{lat:NaN,lon:0},p(0,0)]}))&&refused(()=>detectRepeats(route([0,0],[0,0])))&&refused(()=>detectRepeats(route([0,0],[6000,0]))));
+check('Portions répétées localisées par kilomètre géométrique',()=>{const r=detectRepeats(route([0,0],[300,0],[0,0]));return r.intervalles.length===1&&r.intervalles[0].kmDebut>=.3&&near(r.intervalles[0].kmFin,.6,.001);});
+check('Diagnostic sans coordonnées, échec explicite et aucune mutation',()=>{const r=route([0,0],[300,0],[0,0]),entries=[{route:r,direction:'initial'},{route:{label:'Invalide'},direction:'inverse'}],before=JSON.stringify(entries),out=repeatReport(entries);return JSON.stringify(entries)===before&&out.parcours[0].statut==='estimation_geometrique'&&out.parcours[1].statut==='indisponible'&&!/"(lat|lon|pts|path)"/.test(JSON.stringify(out))&&out.ecrituresStockage===0;});
+check('Seuils indépendants du classement et six routes maximum',()=>refused(()=>repeatReport(Array(7).fill({route:route([0,0],[300,0]),direction:'initial'}))));
+const reussis=details.filter(x=>x.ok).length;return {...old,version:'H6-G3G6.A',tests:details.length,reussis,echecs:details.length-reussis,details};}
