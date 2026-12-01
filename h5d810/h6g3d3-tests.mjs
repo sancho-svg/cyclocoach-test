@@ -1,0 +1,23 @@
+import {comments,evaluate} from './h6g3d3-analysis.mjs';
+import {runTests as phaseTests} from './h6g3d21-tests.mjs';
+const band={label:'5–6 %',seconds:558,cadenceCoverage:100,hrCoverage:100,target:[87,89,91,96],cadence:91,adherence:40.5,adherenceOK:true,vam:705,ratio:4.83};
+const ride={type:'road',summary:{hr:135,cadence:95},cardiac:{coverage:1,validSeconds:100}};
+const a={performance:[band],adherence:40.5,current:16,prev:17.07,cardiac:[{seconds:11.6},{seconds:44.6},{seconds:38.6},{seconds:5.2},{seconds:0},{seconds:0}]};
+const previous={type:'road',date:'2026-11-29T09:00:00Z',bands:[{...band,vam:754,vamHr:5.02}]};
+export function runTests(){const details=[];const test=(nom,fn)=>{try{details.push({nom,ok:fn()===true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};
+ test('Moyenne cible et respect temporel distingués',()=>{const r=comments(ride,a,previous);return r.positive.some(x=>x.includes('1/1'))&&r.context.some(x=>x.includes('40,5'))&&r.improve.length===1;});
+ test('Comparaison VAM et ratio même pente',()=>comments(ride,a,previous).comparisons[0].includes('-6,5 %'));
+ test('Durée insuffisante exclue',()=>comments(ride,{...a,performance:[{...band,seconds:79}]},previous).comparisons.length===0);
+ test('Couverture FC insuffisante exclue',()=>comments(ride,a,{...previous,bands:[{...previous.bands[0],hrCoverage:79}]}).comparisons.length===0);
+ test('Pas de comparaison si ratio absent',()=>comments(ride,a,{...previous,bands:[{...previous.bands[0],vamHr:null}]}).comparisons.length===0);
+ test('Pas de comparaison route versus indoor',()=>comments(ride,a,{...previous,type:'indoor'}).comparisons.length===0);
+ test('CEG non interprété comme rendement physiologique',()=>comments(ride,a,previous).context.some(x=>x.includes('ne mesure pas le rendement')));
+ test('Home trainer sans pente route',()=>comments({...ride,type:'indoor'},{performance:[]},previous).context.some(x=>x.includes('Home trainer')));
+ test('Mesures absentes sans valeur inventée',()=>comments({type:'road',summary:{}},{performance:[]},null).positive.length===0);
+ test('Aucun FIT : aucune note',()=>evaluate({row:null,track:null}).note.score===null);
+ test('FIT lié : aucune note',()=>evaluate({row:{},track:null,paired:true}).note.score===null);
+ test('Suivi incompatible : aucune note',()=>evaluate({row:{},track:{version:1}}).note.score===null);
+ test('FIT sans binaire : aucune note',()=>evaluate({row:{id:'a',report:{date:'2026-12-01T09:00:00Z'}},track:null}).note.score===null);
+ test('Commentaires ne mutent pas les entrées',()=>{const before=JSON.stringify([ride,a,previous]);comments(ride,a,previous);return before===JSON.stringify([ride,a,previous]);});
+ test('27 contrôles du moteur de phases inchangés',()=>phaseTests().reussis===27);
+ return {version:'H6-G3D3',tests:details.length,reussis:details.filter(x=>x.ok).length,echecs:details.filter(x=>!x.ok).length,details,ecrituresFIT:0,ecrituresSuivi:0};}
