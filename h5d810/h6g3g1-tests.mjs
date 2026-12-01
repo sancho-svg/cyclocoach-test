@@ -1,0 +1,28 @@
+import {manualPoint,gpsPoint} from './h6g3e2-location.mjs';
+import {distance,offset,target,candidates,requestUrl,parseRoute,fetchRoute,report} from './h6g3g1-routes.mjs';
+export async function tests(){const details=[];const check=async(nom,fn)=>{try{if(!await fn())throw Error('résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};const rejects=fn=>{try{fn();return false;}catch{return true;}};const p=manualPoint(49,0),t={minKm:29,maxKm:37,minD:155,maxD:330,minutes:90,speed:22},c=candidates(p,t)[0];const pts=c.points.map(p=>[p.lon,p.lat,100]);const km=pts.slice(1).reduce((s,b,i)=>s+distance({lon:pts[i][0],lat:pts[i][1]},{lon:b[0],lat:b[1]}),0);const fixture=()=>{const coords=[];for(let i=1;i<pts.length;i++){for(let j=0;j<10;j++){const a=pts[i-1],b=pts[i];coords.push([a[0]+(b[0]-a[0])*j/10,a[1]+(b[1]-a[1])*j/10,100]);}}coords.push(pts.at(-1));return {type:'FeatureCollection',features:[{geometry:{type:'LineString',coordinates:coords},properties:{'track-length':String(km),'filtered ascend':'200'}}]};};const edit=fn=>{const f=fixture();fn(f.features[0]);return f;};
+await check('Aucun départ par défaut',()=>rejects(()=>candidates(null,t)));
+await check('GPS expiré refusé',()=>rejects(()=>candidates(gpsPoint({coords:{latitude:49,longitude:0,accuracy:10},timestamp:1},1),t,300002)));
+await check('Distance géodésique et projection',()=>Math.abs(distance(p,offset(p,90,5000))-5000)<0.01);
+await check('Trois orientations distinctes',()=>new Set(candidates(p,t).map(x=>x.points[1].lat)).size===3);
+await check('Départ et arrivée demandés identiques',()=>candidates(p,t).every(x=>distance(x.points[0],x.points[3])===0));
+await check('Pas de retour imposé à Lisieux',()=>candidates(manualPoint(43,5),t)[0].points[0].lat===43);
+await check('Cible invalide refusée',()=>rejects(()=>target({...t,minKm:40})));
+await check('Profil vélo et seuls points transmis',()=>{const u=new URL(requestUrl(c));return u.hostname==='brouter.de'&&u.searchParams.get('profile')==='fastbike'&&[...u.searchParams.keys()].length===4;});
+await check('Boucle ouverte demandée refusée',()=>rejects(()=>requestUrl({...c,points:[...c.points.slice(0,3),offset(p,90,1000)]})));
+await check('GeoJSON réel simulé accepté',()=>parseRoute(fixture(),c,t).climb===200);
+await check('Distance routée utilisée',()=>Math.abs(parseRoute(fixture(),c,t).km-km/1000)<1e-8);
+await check('Trois cibles satisfaites sur fixture adaptée',()=>parseRoute(fixture(),c,{...t,minKm:20,maxKm:30,minutes:72}).conforme);
+await check('D+ absent reste inconnu',()=>parseRoute(edit(f=>delete f.properties['filtered ascend']),c,t).climb===null);
+await check('D+ absent empêche conformité',()=>!parseRoute(edit(f=>delete f.properties['filtered ascend']),c,t).conforme);
+await check('Distance hors cible explicitée',()=>parseRoute(fixture(),c,t).checks.distance===false);
+await check('Distance invalide refusée',()=>rejects(()=>parseRoute(edit(f=>f.properties['track-length']=''),c,t)));
+await check('Tracé ouvert refusé',()=>rejects(()=>parseRoute(edit(f=>f.geometry.coordinates.pop()),c,t)));
+await check('Départ décalé refusé',()=>rejects(()=>parseRoute(edit(f=>f.geometry.coordinates[0][0]+=0.01),c,t)));
+await check('Distance géométrique incohérente refusée',()=>rejects(()=>parseRoute(edit(f=>f.properties['track-length']='100000'),c,t)));
+await check('Coordonnée invalide refusée',()=>rejects(()=>parseRoute(edit(f=>f.geometry.coordinates[4][1]=99),c,t)));
+await check('Durée calculée à vitesse de référence',()=>Math.abs(parseRoute(fixture(),c,t).minutes-km/1000/22*60)<1e-8);
+await check('Rapport sans trace ni coordonnées',()=>{const s=JSON.stringify(report([parseRoute(fixture(),c,t)],[],t));return !s.includes('"pts"')&&!s.includes('"lat"')&&!s.includes('"lon"');});
+await check('Transport sans identifiant ni référent',async()=>{let ok=false;await fetchRoute(c,t,{fetcher:async(u,o)=>{ok=o.credentials==='omit'&&o.referrerPolicy==='no-referrer'&&o.cache==='no-store';return {ok:true,json:async()=>fixture()};}});return ok;});
+await check('Erreur HTTP sans faux itinéraire',async()=>{try{await fetchRoute(c,t,{fetcher:async()=>({ok:false,status:429})});return false;}catch{return true;}});
+return {version:'H6-G3G1',tests:details.length,reussis:details.filter(x=>x.ok).length,echecs:details.filter(x=>!x.ok).length,details,ecrituresFIT:0,ecrituresSuivi:0,ecrituresStockage:0};}
