@@ -1,0 +1,27 @@
+import {FIELDS,UNITS,point,requestURL,windowCheck,parseForecast,selectWindow,compass,assess,fetchForecast} from './h6g3e1-weather.mjs';
+export async function tests(){const details=[];const test=async(n,f)=>{try{if(!await f())throw Error('Résultat inattendu');details.push({nom:n,ok:true});}catch(e){details.push({nom:n,ok:false,erreur:e.message});}};const throws=f=>{try{f();return false;}catch{return true;}};const t=1796112000;const data=()=>({hourly:{time:[t,t+3600,t+7200],...Object.fromEntries(FIELDS.map((k,i)=>[k,Array(3).fill([10,8,10,0,1,10,270,20][i])]))},hourly_units:{time:'unixtime',...Object.fromEntries(FIELDS.map((k,i)=>[k,UNITS[i]]))}});const rows=(patch={})=>parseForecast(data()).map(r=>({...r,...patch}));
+await test('Coordonnées arrondies au centième',()=>point(49.153,0.234).lat===49.15&&point(49.153,0.234).lon===0.23);
+await test('Coordonnées hors limites refusées',()=>throws(()=>point(91,0))&&throws(()=>point(NaN,0)));
+await test('Requête météo seule, sans données sportives',()=>{let u=new URL(requestURL({lat:49.15,lon:0.23}));return u.origin==='https://api.open-meteo.com'&&u.searchParams.get('timezone')==='GMT'&&u.searchParams.get('hourly')===FIELDS.join(',')&&!u.searchParams.has('apikey');});
+await test('Créneau passé refusé',()=>throws(()=>windowCheck(t,90,t+61)));
+await test('Durée hors limites refusée',()=>throws(()=>windowCheck(t,5,t))&&throws(()=>windowCheck(t,481,t)));
+await test('Créneau trop lointain refusé',()=>throws(()=>windowCheck(t+6*86400,90,t)));
+await test('Réponse horaire conforme',()=>parseForecast(data()).length===3);
+await test('Unité erronée refusée',()=>{let d=data();d.hourly_units.wind_speed_10m='m/s';return throws(()=>parseForecast(d));});
+await test('Trou horaire refusé',()=>{let d=data();d.hourly.time[1]+=3600;return throws(()=>parseForecast(d));});
+await test('Valeur absente conservée comme inconnue',()=>{let d=data();d.hourly.wind_gusts_10m[0]=null;return parseForecast(d)[0].wind_gusts_10m===null;});
+await test('Valeur impossible exclue',()=>{let d=data();d.hourly.precipitation_probability[0]=120;return parseForecast(d)[0].precipitation_probability===null;});
+await test('Créneau encadré par les heures',()=>selectWindow(rows(),t+900,90,t).length===3);
+await test('Créneau partiellement couvert refusé',()=>throws(()=>selectWindow(rows(),t+3600,120,t)));
+await test('Direction météorologique ouest',()=>compass(270)==='O'&&compass(360)==='N'&&compass(null)==='—');
+await test('Pas de seuil franchi ne signifie pas sécurité',()=>assess(rows()).level==='aucun_seuil');
+await test('Rafales modérées',()=>assess(rows({wind_gusts_10m:35})).level==='prudence');
+await test('Rafales fortes',()=>assess(rows({wind_gusts_10m:50})).level==='alternative');
+await test('Orage prioritaire',()=>assess(rows({weather_code:95,wind_gusts_10m:null})).level==='alternative');
+await test('Gel possible',()=>assess(rows({temperature_2m:0})).level==='alternative');
+await test('Pluie probable',()=>assess(rows({precipitation_probability:60})).level==='prudence');
+await test('Données manquantes sans avis favorable',()=>assess(rows({wind_gusts_10m:null})).level==='incomplet');
+await test('Chaleur forte',()=>assess(rows({apparent_temperature:39})).level==='alternative');
+await test('Erreur réseau HTTP',async()=>{try{await fetchForecast({lat:49,lon:0},{fetcher:async()=>({ok:false,status:503})});return false;}catch(e){return e.message.includes('503');}});
+await test('Transport simulé sans identifiants ni référent',async()=>{let opts;const r=await fetchForecast({lat:49,lon:0},{fetcher:async(u,o)=>(opts=o,{ok:true,json:async()=>data()})});return r.length===3&&opts.credentials==='omit'&&opts.referrerPolicy==='no-referrer';});
+return {version:'H6-G3E1',tests:details.length,reussis:details.filter(x=>x.ok).length,echecs:details.filter(x=>!x.ok).length,details,ecrituresFIT:0,ecrituresSuivi:0};}
