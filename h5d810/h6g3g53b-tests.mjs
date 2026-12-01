@@ -1,0 +1,20 @@
+import {tests as previous,browserSmoke} from './h6g3g53a-tests.mjs';
+export {browserSmoke};
+import {chartModel,niceStep,kmAt,selectedPortion,safeChart,plot} from './h6g3g53b-profile.mjs';
+const s=(a,b,grade=2,band=1,lo=20,hi=30)=>({kmStart:a,kmEnd:b,grade,band,a:{ele:lo},b:{ele:hi}});
+const data={km:3,segments:[s(0,1),s(1,2,null,8,null,null),s(2,3,5,3,40,90)]};
+const c={id:1,kmStart:2,kmEnd:3,altStart:40,altEnd:90};
+export async function tests(){const old=await previous(),details=[...old.details],check=(nom,fn)=>{try{if(!fn())throw Error('Résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};
+check('Graduations régulières et arrondies',()=>niceStep(70)===20&&niceStep(32.7,5)===10);
+check('Altitude négative et altitude constante supportées',()=>{const m=chartModel({km:1,segments:[s(0,1,0,0,-25,-25)]});return m.min<=-25&&m.max>-25&&Number.isFinite(m.y(-25));});
+check('Toutes les altitudes connues dans les axes',()=>{const m=chartModel(data);return m.min<=20&&m.max>=90&&m.ticks[0]===m.min&&m.ticks.at(-1)===m.max;});
+check('Trou altimétrique non raccordé',()=>{const m=chartModel(data);return m.known.length===2&&m.unknown.length===1&&m.known[0].kmEnd===1&&m.known[1].kmStart===2;});
+check('Profil entièrement inconnu sans altitude inventée',()=>{const m=chartModel({km:1,segments:[s(0,1,null,8,null,null)]});return m.min===null&&m.max===null&&m.y(null)===null&&m.ticks.length===0;});
+check('Bornes kilométriques inclusives',()=>{const m=chartModel(data);return m.x(0)===plot.left&&m.x(3)===plot.right&&kmAt(m,-100)===0&&kmAt(m,400)===3;});
+check('Conversion abscisse vers distance',()=>{const m=chartModel(data);return Math.abs(kmAt(m,m.x(1.23))-1.23)<1e-10;});
+check('Repères début et sommet exacts',()=>{const m=chartModel(data,[c]);return m.marks.length===2&&m.marks[0].km===2&&m.marks[1].km===3&&m.marks[1].altitude===90;});
+check('Repères serrés : positions conservées, libellés non superposés',()=>{const m=chartModel(data,Array.from({length:8},(_,i)=>({...c,id:i+1,kmStart:2+i*.001,kmEnd:2.1+i*.001})));return m.marks.length===16&&m.marks.some(x=>x.lane===-1)&&m.marks.every(x=>x.x===m.x(x.km));});
+check('Sélection au début de portion et portion inconnue',()=>{const m=chartModel(data);return selectedPortion(m,1)===data.segments[1]&&selectedPortion(m,2)===data.segments[2]&&selectedPortion(m,1.5)===data.segments[1];});
+check('Profil et montées intacts, diagnostic sans géométrie',()=>{const before=JSON.stringify([data,c]),m=chartModel(data,[c]),r=JSON.stringify(safeChart(m));return JSON.stringify([data,c])===before&&!/"(?:lat|lon|path|segments|a|b)"/.test(r);});
+check('Distances invalides refusées',()=>{try{chartModel({km:0});return false;}catch{return true;}});
+const reussis=details.filter(x=>x.ok).length;return {...old,version:'H6-G3G5.3.B',tests:details.length,reussis,echecs:details.length-reussis,details};}
