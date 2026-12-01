@@ -1,0 +1,21 @@
+import {tests as previous,browserSmoke} from './h6g3g6a-tests.mjs';
+import {analyzeConnector,connectorReport,intervalPath,commonConnector} from './h6g3g6b-connect.mjs';
+export {browserSmoke};
+const p=(x,y)=>({lat:48+y/111194.9266,lon:x/(111194.9266*Math.cos(48*Math.PI/180)),ele:null});
+const route=(...pairs)=>({label:'Test',pts:pairs.map(([x,y])=>p(x,y))});
+const stem=(n=100)=>route([0,0],[n,0],[n,1500],[n+1500,1500],[n+1500,0],[n,0],[0,0]);
+const near=(x,y,t=10)=>Math.abs(x-y)<=t;
+export async function tests(){const old=await previous(),details=[...old.details],check=(nom,fn)=>{try{if(!fn())throw Error('Résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};
+check('Boucle simple : aucun raccord ni répétition',()=>{const r=analyzeConnector(route([0,0],[300,0],[300,300],[0,300],[0,0]));return r.metresRaccordPotentiel===0&&r.metresRepetesNonExemptes===0;});
+check('Court raccord commun aller-retour identifié et séparé',()=>{const r=analyzeConnector(stem());return r.raccord.statut==='raccord_potentiel'&&near(r.metresRaccordPotentiel,100)&&near(r.metresRepetesNonExemptes,0)&&!r.raccord.inevitabiliteProuvee;});
+check('Raccord de plus de 1 km jamais exempté',()=>{const r=analyzeConnector(stem(1200));return r.raccord.statut==='raccord_trop_long'&&r.metresRaccordPotentiel===0;});
+check('Raccord de plus de 5 % jamais exempté',()=>{const r=analyzeConnector(stem(400));return r.raccord.statut==='raccord_trop_long'&&r.metresRaccordPotentiel===0;});
+check('Aller-retour intégral jamais assimilé à une boucle',()=>{const r=analyzeConnector(route([0,0],[300,0],[0,0]));return r.metresRaccordPotentiel===0&&r.metresRepetesNonExemptes>250;});
+check('Répétition finale sans correspondance au départ non exemptée',()=>{const r=analyzeConnector(route([0,0],[0,600],[600,600],[600,0],[0,0],[300,0],[0,0]));return r.metresRaccordPotentiel===0&&r.metresRepetesNonExemptes>250;});
+check('Raccord et aller-retour intermédiaire séparés',()=>{const r=analyzeConnector(route([0,0],[100,0],[100,1500],[700,1500],[700,1900],[700,1500],[1600,1500],[1600,0],[100,0],[0,0]));return near(r.metresRaccordPotentiel,100)&&r.metresRepetesNonExemptes>350&&near(r.metresRepetes,r.metresRaccordPotentiel+r.metresRepetesNonExemptes,.001);});
+check('Découpage différent du raccord conservé',()=>{const r=analyzeConnector(route([0,0],[27,0],[100,0],[100,1500],[1600,1500],[1600,0],[100,0],[61,0],[0,0]));return near(r.metresRaccordPotentiel,100);});
+check('Fermeture de plus de 8 m : aucune exemption',()=>{const r=stem();r.pts[r.pts.length-1]=p(0,12);return commonConnector(r).statut==='fermeture_insuffisante'&&analyzeConnector(r).metresRaccordPotentiel===0;});
+check('Courbes et sommets intermédiaires préservés pour localisation',()=>{const r=route([0,0],[100,0],[100,100],[200,100]);const a=intervalPath(r,.05,.25);return a.length===4&&near(a[1].lat,p(100,0).lat,1e-8)&&near(a[2].lat,p(100,100).lat,1e-8);});
+check('Aucune mutation, export sans géométrie, erreur explicite',()=>{const entries=[{route:stem(),direction:'initial'},{route:{},direction:'inverse'}],before=JSON.stringify(entries),r=connectorReport(entries);return before===JSON.stringify(entries)&&r.parcours[1].statut==='indisponible'&&!/"(lat|lon|pts|path)"/.test(JSON.stringify(r))&&r.ecrituresStockage===0;});
+check('Raccord dans un sens seulement si confirmé géométriquement, seuils et totaux stables',()=>{const a=stem(),b={...a,pts:[...a.pts].reverse()},r=analyzeConnector(a),q=analyzeConnector(b);return near(r.metresRaccordPotentiel,q.metresRaccordPotentiel,10)&&near(r.metresRepetes,r.metresRaccordPotentiel+r.metresRepetesNonExemptes,.001)&&r.reglesRaccord.raccordMaxMetres===1000;});
+const reussis=details.filter(x=>x.ok).length;return {...old,version:'H6-G3G6.B',tests:details.length,reussis,echecs:details.length-reussis,details};}
