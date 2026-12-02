@@ -1,0 +1,35 @@
+const assert=Object.assign(v=>{if(!v)throw Error('assertion');},{equal:(a,b)=>{if(!Object.is(a,b))throw Error(`attendu ${b}, obtenu ${a}`);},deepEqual:(a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error('valeurs distinctes');},throws:fn=>{let threw=false;try{fn();}catch{threw=true;}if(!threw)throw Error('exception attendue');}});import {cadenceEvidence,prepareStrategy} from './h6g3g6c43-strategy.mjs';import {analyzeRelief} from './h6g3g6c42-relief.mjs';
+export function runStrategyTests(){const results=[];function test(name,fn){try{fn();results.push([name,true]);}catch(e){results.push([name,false,String(e)]);}}
+const row=(rideId,cadenceBand,speed,grade=5,hrBand=135,seconds=240)=>({rideId,sampleId:`${grade}-${hrBand}-${cadenceBand}`,grade,hrBand,cadenceBand,seconds,distanceM:speed/3.6*seconds,gainM:speed/3.6*seconds*grade/100});
+const history=(grade=5)=>[1,2,3].flatMap(i=>[row('r'+i,85,12,grade),row('r'+i,90,13,grade)]);const b=(rows,i=4)=>cadenceEvidence(rows).bands[i-1];const track=(grade=5)=>({type:'trace',segments:[Array.from({length:11},(_,i)=>({lat:49+i*0.00045,lon:0,ele:100+i*50*grade/100}))]});const relief=analyzeRelief(track());
+test('absence historique : provisoire',()=>assert.deepEqual(b([]).target,[89,91]));
+test('plat provisoire',()=>assert.deepEqual(b([],1).target,[93,96]));
+test('historique concordant',()=>assert.deepEqual(b(history()).target,[90,94]));
+test('vitesse et VAM observées',()=>{let x=b(history());assert.deepEqual(x.speedWinner,[90,94]);assert.deepEqual(x.vamWinner,[90,94]);assert.equal(x.source,'historique comparé');});
+test('3 sorties, 720 secondes appariées',()=>{let x=b(history());assert.equal(x.rides,3);assert.equal(x.matchedSeconds,720);});
+test('deux sorties insuffisantes',()=>assert.equal(b(history().slice(0,4)).source,'provisoire'));
+test('durée insuffisante',()=>assert.equal(b(history().map(r=>({...r,seconds:r.seconds/2,distanceM:r.distanceM/2,gainM:r.gainM/2}))).source,'provisoire'));
+test('FC non comparable',()=>assert.equal(b(history().map(r=>r.cadenceBand===90?{...r,hrBand:145}:r)).rides,0));
+test('pente fine différente',()=>assert.equal(b(history().map(r=>r.cadenceBand===90?{...r,grade:6,gainM:r.distanceM*.06}:r)).rides,0));
+test('doublons exclus',()=>{let e=cadenceEvidence([...history(),...history()]);assert.equal(e.acceptedRows,6);assert.equal(e.rejectedRows,6);});
+test('données incohérentes refusées',()=>assert.equal(cadenceEvidence([{...history()[0],gainM:0}]).rejectedRows,1));
+test('écart inférieur à 2 %',()=>assert.equal(b([1,2,3].flatMap(i=>[row('r'+i,85,12),row('r'+i,90,12.1)])).status,'écart non concluant'));
+test('critères divergents',()=>{let h=[1,2,3].flatMap(i=>[row('r'+i,85,12),row('r'+i,90,13)]).map(r=>({...r,gainM:r.distanceM*(r.cadenceBand===85?.055:.045)}));assert.equal(b(h).status,'critères divergents');assert.deepEqual(b(h).target,[89,91]);});
+test('plat : VAM non applicable',()=>{let x=b(history(0),1);assert.deepEqual(x.target,[90,94]);assert.equal(x.vamWinner,null);});
+test('cadence sans données FC refusée',()=>assert.equal(cadenceEvidence([{...history()[0],hrBand:null}]).acceptedRows,0));
+test('troisième cadence non comparable bloque la conclusion',()=>assert.equal(b([...history(),row('r1',95,13,5,140)]).source,'provisoire'));
+test('fatigue élevée : report et aucune cible',()=>{const s=prepareStrategy(relief,{fatigue:8,rows:history()});assert(s.hold);assert(s.segments.every(v=>v.target===null));});
+test('douleur : report',()=>assert(prepareStrategy(relief,{fatigue:1,pain:true}).hold));
+test('fatigue inconnue : confirmation',()=>assert(prepareStrategy(relief).review));
+test('fatigue 0 refusée',()=>assert.throws(()=>prepareStrategy(relief,{fatigue:0})));
+test('fatigue modérée : prudence',()=>assert(prepareStrategy(relief,{fatigue:6}).review));
+test('descente sans cible',()=>assert(analyzeRelief(track(-5)).windows.length&&prepareStrategy(analyzeRelief(track(-5)),{fatigue:2}).segments.every(v=>v.target===null)));
+test('altitude inconnue sans cible',()=>{const t=track();t.segments[0].forEach(p=>p.ele=null);assert(prepareStrategy(analyzeRelief(t)).segments.every(v=>v.target===null));});
+test('route non routée sans cible',()=>assert(prepareStrategy(analyzeRelief({...track(),type:'itineraire'})).segments.every(v=>v.target===null)));
+test('pas de mutation relief',()=>{const before=JSON.stringify(relief);prepareStrategy(relief,{rows:history(),fatigue:2});assert.equal(JSON.stringify(relief),before);});
+test('comparaison historique sans extrapolation de durée',()=>{let s=prepareStrategy(relief,{rideHistory:[{distanceKm:1,gainM:5}]});assert.equal(s.comparison.gainBeyondHistory,true);assert.equal(s.durationMinutes,null);});
+test('comparaison D+ partiel indisponible',()=>assert.equal(prepareStrategy({...relief,partial:true},{rideHistory:[{distanceKm:1,gainM:5}]}).comparison.gainBeyondHistory,null));
+test('hydratation active et pas de voix FC',()=>{let s=prepareStrategy(relief);assert.deepEqual(s.hydration,{intervalActiveMinutes:10,excludePauses:true,resetOnReroute:false});assert.equal(s.voiceHR,false);});
+test('navigation non autorisée',()=>assert.equal(prepareStrategy(relief).canStartNavigation,false));
+test('aucun raccord entre segments',()=>{let t=track();t.segments.push(t.segments[0].map(p=>({...p,lat:p.lat+1})));let s=prepareStrategy(analyzeRelief(t));assert.equal(s.segments.length,2);});
+return results;}
