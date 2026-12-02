@@ -1,0 +1,31 @@
+import {tests as oldTests} from './h6g3g6c24-tests.mjs';
+import {VERSION,initialGPS,updateGPS,tick,lose,safeGPS,preview,canResume,retryDue} from './h6g3g6c25-gps.mjs';
+const T=1000000,R=6371000,rad=Math.PI/180,m={origin:{lat:49,lon:0},km:1,edges:[{a:[0,0],b:[0,-1000],k0:0,k1:1}]};
+const f=(x,y,t=T,accuracy=4,speed=5,heading=0)=>({timestamp:t,coords:{latitude:49-y/R/rad,longitude:x/R/rad/Math.cos(49*rad),accuracy,speed,heading}});
+const u=(s,p,offline=false,now=p.timestamp)=>updateGPS(m,s,p,now,offline),start=()=>u(initialGPS(),f(0,0)),moving=()=>u(start(),f(0,-20,T+5000));
+export async function tests(){const old=await oldTests(),details=[...old.details];function check(nom,fn){try{if(!fn())throw Error('Résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}}
+check('GPS hors réseau : fix valide compté',()=>u(initialGPS(),f(0,0),true).offlineValid===1);
+check('GPS réseau : compteur distinct',()=>u(initialGPS(),f(0,0)).onlineValid===1);
+check('GPS hors réseau : mauvaise précision exclue',()=>u(initialGPS(),f(0,0,T,70),true).offlineValid===0);
+check('GPS hors réseau : position périmée exclue',()=>u(initialGPS(),f(0,0),true,T+16000).offlineValid===0);
+check('GPS hors réseau : doublon exclu',()=>u(start(),f(0,0),true).offlineValid===0);
+check('GPS : ancien fix refusé après perte',()=>u(lose(start()),f(0,0,T-1)).stale===1);
+check('GPS : avant départ hors trace distinct',()=>{const s=u(initialGPS(),f(150,0));return s.status==='avant_depart_hors_trace'&&s.beforeStart===1&&s.off===0;});
+check('GPS : milieu du parcours avant départ non associé',()=>u(initialGPS(),f(0,-400)).status==='avant_depart_hors_trace');
+check('GPS : position initiale ne déclenche pas départ',()=>!start().started);
+check('GPS : mouvement associé déclenche départ observé',()=>moving().started);
+check('GPS : écart après départ conservé',()=>{const s=u(moving(),f(150,-20,T+10000));return s.off===1&&s.started;});
+check('GPS : bruit stationnaire ne déclenche pas départ',()=>!u(start(),f(0,-2,T+5000,4,0,null)).started);
+check('GPS : cap maintenu à arrêt',()=>u(moving(),f(0,-20,T+10000,4,0,180)).capState==='maintenu');
+check('GPS : délai initial signalé',()=>tick(initialGPS(),T+16000,T).status==='delai_depasse');
+check('GPS : perte comptée une fois',()=>lose(lose(start())).losses===1);
+check('GPS : reprise position fraîche',()=>u(lose(moving()),f(0,-25,T+10000),true).recoveries===1);
+check('GPS : pas de rattrapage temps après perte',()=>{const s=moving(),n=u(lose(s),f(0,-25,T+30000));return n.seconds===s.seconds&&n.clockUncertain;});
+check('GPS : reprise hors réseau déclarée',()=>safeGPS(u(lose(start()),f(0,0,T+20000),true),true).receptionHorsReseauObservee);
+check('GPS : aucun aperçu avant départ',()=>preview(m,start())===null);
+check('GPS : reprise premier plan autorisée',()=>canResume(true,true,false,'granted'));
+check('GPS : reprise interdite après arrêt volontaire',()=>!canResume(false,true,false,'granted'));
+check('GPS : reprise interdite si page masquée ou permission refusée',()=>!canResume(true,false,false,'granted')&&!canResume(true,true,false,'denied'));
+check('GPS : relance bornée et interdite si refus',()=>retryDue(true,initialGPS(),T+30000,T)&&!retryDue(true,initialGPS(),T+29999,T)&&!retryDue(true,lose(initialGPS(),'autorisation_refusee'),T+30000,T));
+check('GPS : export masqué et navigation non validée',()=>{const r=safeGPS(moving(),true);return !r.validationNavigation&&!r.horsLigneValide&&!/"(xy|latitude|longitude|origin|rotation|fix|km|heading|lastTimestamp)"/.test(JSON.stringify(r));});
+const reussis=details.filter(x=>x.ok).length;return {...old,version:VERSION,tests:details.length,reussis,echecs:details.length-reussis,details};}
