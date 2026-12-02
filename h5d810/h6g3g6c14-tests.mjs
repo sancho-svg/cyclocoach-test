@@ -1,0 +1,27 @@
+import {tests as previous} from './h6g3g6c13-tests.mjs';
+import {fineConnector,continuousAgreement,inspectBoundary,readAudit,VERSION} from './h6g3g6c14-frontiere.mjs';
+import {offset,distance} from './h6g3g1-routes.mjs';
+import {geometryGate} from './h6g3g6c-search.mjs';
+import {encode,KEY} from './h6g3g6c13-store.mjs';
+import {manualPoint} from './h6g3e2-location.mjs';
+import {speedModel} from './h6g3g2-profile.mjs';
+const o={lat:48,lon:0},make=(stem=98.78)=>{const a=offset(o,0,stem),b=offset(a,90,500),c=offset(b,0,500),d=offset(c,270,1000),e=offset(d,180,500);const pts=[o,a,b,c,d,e,a,o].map(p=>({...p,ele:100}));return {label:'Synthétique',pts,km:pts.slice(1).reduce((s,p,i)=>s+distance(pts[i],p),0)/1000,climb:182};};
+const r=make(),throws=f=>{try{f();return false;}catch{return true;}},near=(a,b,t=.0001)=>Math.abs(a-b)<t;
+export async function tests(){const old=await previous(),details=[...old.details];const check=(nom,fn)=>{try{if(!fn())throw Error('Résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};
+check('Cas synthétique de 3,78 m : ancien refus inchangé',()=>{const x=geometryGate(r);return x.statut==='frontiere_a_verifier'&&near(x.frontiereMetres,3.78)&&!x.admissible;});
+check('Comparaison 5 m, 1 m, 25 cm et 10 cm',()=>{const x=inspectBoundary(r);return JSON.stringify(x.mesures.map(s=>s.pasMetres))==='[5,1,0.25,0.1]'&&near(x.mesures[0].longueurMetres,95)&&x.mesures[3].longueurMetres>98.6;});
+check('Extrémité exacte entre deux pas : concordance continue des polylignes',()=>{const x=inspectBoundary(r);return x.decision==='concordance_numerique_documentee'&&x.concordance.concordanceContinue&&near(x.longueurACouvrirMetres,98.78);});
+check('Aucune admission automatique malgré concordance',()=>{const x=inspectBoundary(r);return !x.admissionModifiee&&!x.geometrieInitiale.admissible&&!x.necessiteProuvee&&!x.identiteRoutiereProuvee;});
+check('Divergence après la bifurcation mesurée',()=>{const x=inspectBoundary(r);return x.ecartsLocaux[0].ecartAllerRetourMetres<.01&&x.ecartsLocaux.at(-1).ecartAllerRetourMetres>9;});
+check('Découpage différent du même segment : concordance conservée',()=>{const q=make(),a=q.pts[1];q.pts.splice(1,0,{lat:(o.lat+a.lat)/2,lon:(o.lon+a.lon)/2,ele:100});return continuousAgreement(q,98.78).concordanceContinue;});
+check('Routes proches mais différentes : pas de concordance numérique',()=>{const q=make();q.pts[q.pts.length-2]=offset(q.pts.at(-2),90,1);return !continuousAgreement(q,98.78).concordanceContinue;});
+check('Divergence entre sommets : aucune extrapolation de raccord',()=>!continuousAgreement(r,99.78).concordanceContinue);
+check('Fermeture insuffisante : pas de raccord fin',()=>{const q=make();q.pts[q.pts.length-1]=offset(o,90,12);return fineConnector(q,.1).arret==='fermeture';});
+check('Raccord trop long : ancien rejet maintenu',()=>{const q=make(500);return !geometryGate(q).admissible&&inspectBoundary(q).decision==='hors_cas_frontiere';});
+check('Pas invalide et géométrie invalide refusés',()=>throws(()=>fineConnector(r,0))&&throws(()=>continuousAgreement({pts:[]},1))&&throws(()=>continuousAgreement(r,Infinity)));
+check('Tracé original et diagnostic sans coordonnées',()=>{const before=JSON.stringify(r),x=JSON.stringify(inspectBoundary(r));return before===JSON.stringify(r)&&!x.includes('"lat"')&&!x.includes('"lon"')&&!x.includes('"pts"');});
+const now=Date.now(),point=manualPoint(o.lat,o.lon,now),t={minKm:5,maxKm:7,minD:155,maxD:330,minutes:20,speed:22},model=speedModel([],{now,reference:22});const q=make();const c={label:q.label,points:[q.pts[0],q.pts[1],q.pts[2],q.pts[3],q.pts[0]]};const raw=encode({session:{origin:point,target:t,rounds:[{batch:1,cands:[c,{...c,label:'Autre 1'},{...c,label:'Autre 2'}],entries:[{route:q,candidate:c}],requests:1,errors:[]}],repairStarted:false},point,model,start:new Date(now).toISOString()});
+check('Lecture de la sauvegarde C1.3 sans écriture',()=>{let reads=0;const report=readAudit({getItem:k=>{if(k!==KEY)throw Error('Autre clé');reads++;return raw;},setItem(){throw Error('Écriture');},removeItem(){throw Error('Effacement');}});return reads===2&&report.traces===1&&report.requetesRoutage===0&&report.ecrituresRecherche===0&&report.frontieres===1&&report.admissiblesInchanges===0;});
+check('Sauvegarde absente ou corrompue refusée',()=>throws(()=>readAudit({getItem:()=>null}))&&throws(()=>readAudit({getItem:()=>'{'})));
+check('Modification concurrente détectée sans écriture',()=>{let n=0;return throws(()=>readAudit({getItem:()=>++n===1?raw:null}));});
+const reussis=details.filter(d=>d.ok).length;return {...old,version:VERSION,tests:details.length,reussis,echecs:details.length-reussis,details};}
