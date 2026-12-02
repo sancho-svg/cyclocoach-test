@@ -1,0 +1,28 @@
+import {tests as previous,browserSmoke} from './h6g3g6c11-tests.mjs';
+import {repairSeed,planRepair,repairUrl,repairBatch,repairReport,diagnosticEntries} from './h6g3g6c12-repair.mjs';
+import {createSession} from './h6g3g6c11-search.mjs';
+import {classify} from './h6g3g6c-search.mjs';
+import {manualPoint} from './h6g3e2-location.mjs';
+import {offset,distance} from './h6g3g1-routes.mjs';
+import {speedModel} from './h6g3g2-profile.mjs';
+export {browserSmoke};
+const now=Date.now(),p=manualPoint(48,0,now),t={minKm:29,maxKm:37,minD:155,maxD:330,minutes:90,speed:22},m=speedModel([],{now,reference:22});
+function fixture(points,label='Test'){const pts=[{lat:points[0].lat,lon:points[0].lon,ele:100}];for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],n=Math.max(1,Math.ceil(distance(a,b)/100));for(let j=1;j<=n;j++)pts.push({lat:a.lat+(b.lat-a.lat)*j/n,lon:a.lon+(b.lon-a.lon)*j/n,ele:100});}return {label,pts,km:pts.slice(1).reduce((s,b,i)=>s+distance(pts[i],b),0)/1000,climb:200};}
+const north=offset(p,0,8000),corner=offset(p,45,11313),east=offset(p,90,8000),spur=offset(north,0,500);
+const good=()=>fixture([p,north,corner,east,p],'Simple'),bad=()=>fixture([p,north,spur,north,corner,east,p],'Répété');
+function session(){const s=createSession(p,t,now);s.rounds=Array.from({length:3},()=>({requests:3}));s.entries=[{route:bad()}];return s;}
+function mock(s,code=200){let calls=0;const options={now:()=>now,pause:async()=>{},fetcher:async url=>{calls++;if(code!==200)return {ok:false,status:code};const pp=new URL(url).searchParams.get('lonlats').split('|').map(x=>{const [lon,lat]=x.split(',').map(Number);return {lat,lon};});const r=fixture(pp);return {ok:true,json:async()=>({type:'FeatureCollection',features:[{geometry:{type:'LineString',coordinates:r.pts.map(x=>[x.lon,x.lat,100])},properties:{'track-length':r.km*1000,'filtered ascend':200}}]})};}};return {options,calls:()=>calls};}
+export async function tests(){const old=await previous(),details=[...old.details];const check=async(nom,fn)=>{try{if(!await fn())throw Error('Résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};
+await check('Sélection du candidat sportif conforme à répétition substantielle',()=>repairSeed([{route:bad()},{route:good()}],m,t,now)?.route.label==='Répété');
+await check('Candidat hors cible et boucle déjà admissible non sélectionnés',()=>!repairSeed([{route:{...bad(),climb:500}},{route:good()}],m,t,now));
+await check('Trois rayons ciblés, points sur portions propres, aucun changement des données',()=>{const s=session(),before=JSON.stringify(s),r=planRepair(s,p,t,m,now,now);return r.cands.length===3&&r.cands.map(c=>c.nogo.radius).join(',')==='20,35,50'&&r.cands.every(c=>[5,6].includes(c.points.length)&&c.points.every(v=>distance(v,c.nogo)>c.nogo.radius+100))&&JSON.stringify(s)===before;});
+await check('Paramètre nogos en mètres, profil vélo et points conservés',()=>{const c=planRepair(session(),p,t,m,now,now).cands[0],u=new URL(repairUrl(c));return u.hostname==='brouter.de'&&u.searchParams.get('profile')==='fastbike'&&u.searchParams.get('nogos').split(',').at(-1)==='20'&&u.searchParams.get('lonlats').split('|').length===c.points.length;});
+await check('Zone sur point de passage ou rayon invalide refusés',()=>{const c=planRepair(session(),p,t,m,now,now).cands[0];for(const nogo of [{...c.nogo,radius:1000},{...p,radius:20}]){try{repairUrl({...c,nogo});return false;}catch{}}return true;});
+await check('Avant les trois lots, correction refusée',()=>{const s=session();s.rounds.pop();try{planRepair(s,p,t,m,now,now);return false;}catch{return true;}});
+await check('Contexte modifié ou GPS périmé : aucune correction',()=>{const s=session();for(const [q,x,time] of [[p,{...t,maxKm:38},now],[manualPoint(48.01,0,now),t,now],[{...p,source:'gps',timestamp:now-600000,accuracy:10},t,now]]){try{planRepair(s,q,x,m,now,time);return false;}catch{}}return true;});
+await check('Maximum trois requêtes et aucune seconde série',async()=>{const s=session(),f=mock(s),r=await repairBatch(s,p,t,m,now,f.options);try{await repairBatch(s,p,t,m,now,f.options);return false;}catch{return r.requests===3&&r.entries.length===3&&f.calls()===3&&s.entries.length===1;}});
+await check('HTTP 429 : arrêt sans relance, série consommée',async()=>{const s=session(),f=mock(s,429),r=await repairBatch(s,p,t,m,now,f.options);return r.requests===1&&r.errors.length===1&&f.calls()===1&&s.repairStarted;});
+await check('Réévaluation complète, diagnostic de correction sans coordonnées',async()=>{const s=session(),f=mock(s),r=await repairBatch(s,p,t,m,now,f.options),j=repairReport(r,m,t,now,s);return j.cumul.requetes===12&&j.cumul.recus===4&&j.parcours.every((x,i)=>x.admissible===classify(r.routes[i],m,t,now).admissible&&(!x.admissible||(x.geometrie.metresNonExemptes===0&&x.cibles==='conforme')))&&! /"(lat|lon|pts|points|nogo|origin|route)"/.test(JSON.stringify(j))&&j.ecrituresStockage===0;});
+await check('Carte diagnostic : refusés seulement, sans modification de l’admission',()=>{const s=session();s.entries.push({route:good()});const before=JSON.stringify(s),d=diagnosticEntries(s,m,t,now);return d.length===1&&d[0].route.label==='Répété'&&!d[0].result.admissible&&JSON.stringify(s)===before;});
+await check('Pas de correction aveugle si zone proche du départ',()=>{const s=session();const a=offset(p,0,100),b=offset(a,90,100);s.entries=[{route:fixture([p,a,b,a,north,corner,east,p])}];if(!repairSeed(s.entries,m,t,now))return false;try{planRepair(s,p,t,m,now,now);return false;}catch{return true;}});
+const reussis=details.filter(x=>x.ok).length;return {...old,version:'H6-G3G6.C1.2',tests:details.length,reussis,echecs:details.length-reussis,details};}
