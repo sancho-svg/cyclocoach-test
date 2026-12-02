@@ -1,0 +1,28 @@
+import {tests as previous} from './h6g3g6c14-tests.mjs';
+import {refinedGeometryGate,classifyRefined,readAdmission,VERSION} from './h6g3g6c15-admission.mjs';
+import {offset,distance} from './h6g3g1-routes.mjs';
+import {geometryGate} from './h6g3g6c-search.mjs';
+import {encode,KEY} from './h6g3g6c13-store.mjs';
+import {manualPoint} from './h6g3e2-location.mjs';
+import {speedModel} from './h6g3g2-profile.mjs';
+const o={lat:48,lon:0},make=(stem=98.78)=>{const a=offset(o,0,stem),b=offset(a,90,1200),c=offset(b,0,1000),d=offset(c,270,2400),e=offset(d,180,1000);const pts=[o,a,b,c,d,e,a,o].map(p=>({...p,ele:100}));return {label:'Synthétique',pts,km:pts.slice(1).reduce((s,p,i)=>s+distance(pts[i],p),0)/1000,climb:182};};
+const near=(a,b,t=.0001)=>Math.abs(a-b)<t,throws=f=>{try{f();return false;}catch{return true;}},r=make(),now=Date.now(),point=manualPoint(o.lat,o.lon,now),t={minKm:5,maxKm:9,minD:155,maxD:330,minutes:24,speed:22},model=speedModel([],{now,reference:22});
+export async function tests(){const old=await previous(),details=[...old.details];const check=(nom,fn)=>{try{if(!fn())throw Error('Résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}};
+check('Frontière documentée : géométrie admise',()=>{const x=refinedGeometryGate(r);return x.admissible&&x.correctionAppliquee&&x.statut==='raccord_affine_conforme';});
+check('Mesures brutes préservées, résidu corrigé tracé',()=>{const x=refinedGeometryGate(r);return near(x.metresNonExemptesBruts,3.78)&&near(x.metresReclasses,3.78)&&x.metresNonExemptesAffines===0&&near(x.audit.longueurRaccordAffineeMetres,98.78)&&x.statutInitial==='frontiere_a_verifier';});
+check('Filtre historique toujours inchangé',()=>!geometryGate(r).admissible&&geometryGate(r).statut==='frontiere_a_verifier');
+check('Aucune preuve de nécessité, identité ou navigation',()=>{const x=classifyRefined(r,model,t,now);return !x.necessiteRoutiereProuvee&&!x.identiteRoutiereProuvee&&!x.validationNavigation;});
+check('Cibles conformes et frontière résolue : candidat',()=>{const x=classifyRefined(r,model,t,now);return x.cibles==='conforme'&&x.admissible&&!x.admissibleInitial&&x.admissionModifiee;});
+check('Dénivelé hors cible : refus malgré géométrie conforme',()=>{const x=classifyRefined({...r,climb:0},model,t,now);return !x.admissible&&x.geometrie.admissible&&x.statut==='rejet_cibles';});
+check('Distance hors cible : refus',()=>!classifyRefined({...r,km:20},model,t,now).admissible);
+check('Durée hors cible : refus',()=>!classifyRefined(r,model,{...t,minutes:90},now).admissible);
+check('Routes proches mais divergentes : pas de correction',()=>{const q=make();q.pts[q.pts.length-2]=offset(q.pts.at(-2),90,1);return !refinedGeometryGate(q).correctionAppliquee;});
+check('Raccord trop long : refus conservé',()=>{const x=refinedGeometryGate(make(1000));return !x.admissible&&!x.correctionAppliquee;});
+check('Boucle ouverte : refus conservé',()=>{const q=make();q.pts[q.pts.length-1]=offset(o,90,12);return !refinedGeometryGate(q).admissible;});
+check('Répétition supplémentaire : refus conservé',()=>{const q=make();q.pts.splice(3,0,q.pts[1],q.pts[2]);return !refinedGeometryGate(q).admissible;});
+check('Géométrie invalide : pas de candidat',()=>!classifyRefined({label:'Invalide',pts:[]},model,t,now).admissible);
+check('Tracé non modifié et rapport sans coordonnées',()=>{const before=JSON.stringify(r),s=JSON.stringify(classifyRefined(r,model,t,now));return JSON.stringify(r)===before&&!s.includes('"lat"')&&!s.includes('"lon"')&&!s.includes('"pts"');});
+const q=make(),c={label:q.label,points:[q.pts[0],q.pts[1],q.pts[2],q.pts[3],q.pts[0]]};const raw=encode({session:{origin:point,target:t,rounds:[{batch:1,cands:[c,{...c,label:'Autre 1'},{...c,label:'Autre 2'}],entries:[{route:q,candidate:c}],requests:1,errors:[]}],repairStarted:false},point,model,start:new Date(now).toISOString()});
+check('Réévaluation locale, aucun changement de stockage',()=>{let reads=0;const x=readAdmission({getItem:k=>{if(k!==KEY)throw Error('Clé');reads++;return raw;},setItem(){throw Error('Écriture');},removeItem(){throw Error('Effacement');}});return reads===2&&x.traces===1&&x.admissiblesAvant===0&&x.admissiblesApres===1&&x.nouvellesAdmissions===1&&x.requetesRoutage===0&&x.ecrituresRecherche===0&&!x.validationNavigation;});
+check('Sauvegarde absente, corrompue ou modifiée : refus',()=>{let n=0;return throws(()=>readAdmission({getItem:()=>null}))&&throws(()=>readAdmission({getItem:()=>'{'}))&&throws(()=>readAdmission({getItem:()=>++n===1?raw:null}));});
+const reussis=details.filter(x=>x.ok).length;return {...old,version:VERSION,tests:details.length,reussis,echecs:details.length-reussis,details};}
