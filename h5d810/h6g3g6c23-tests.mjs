@@ -1,0 +1,30 @@
+import {tests as oldTests} from './h6g3g6c22-tests.mjs';
+import {VERSION,zone,query,decode,pack,unpack,visibleLabels,safeMap,fetchMap,MAX_BYTES} from './h6g3g6c23-map.mjs';
+import {screenPoint} from './h6g3g6c21-navigation.mjs';
+const m={origin:{lat:49,lon:0},edges:[{a:[0,0],b:[0,-1000]}]},b=zone(m).bbox;
+const data={elements:[{type:'way',id:1,tags:{highway:'residential',name:'Rue test'},geometry:[{lat:49,lon:0},{lat:49.001,lon:0}]},{type:'node',id:2,tags:{place:'village',name:'Village test'},lat:49.002,lon:0}]};
+const bad=fn=>{try{fn();return false;}catch{return true;}},c={xy:[0,0],rotation:0};
+export async function tests(){const old=await oldTests(),details=[...old.details];async function check(nom,fn){try{if(!await fn())throw Error('Résultat inattendu');details.push({nom,ok:true});}catch(e){details.push({nom,ok:false,erreur:e.message});}}
+await check('Carte : emprise arrondie et marge',()=>b[0]<49&&b[2]>49.009&&b[1]<0&&b[3]>0&&b.every(v=>Math.abs(v*100-Math.round(v*100))<1e-8));
+await check('Carte : zone trop grande refusée',()=>bad(()=>zone({...m,edges:[{a:[0,0],b:[100000,-100000]}]})));
+await check('Carte : trace absente refusée',()=>bad(()=>zone(null)));
+await check('Carte : requête bornée',()=>query(b).includes('way[highway]')&&query(b).includes('out geom')&&!query(b).includes('around'));
+await check('Carte : emprise invalide refusée',()=>bad(()=>query([49,0,48,1])));
+await check('Carte : route et village décodés',()=>{const v=decode(m,data);return v.roads.length===1&&v.labels.length===2&&v.vertices===2;});
+await check('Carte : projection commune au GPS',()=>decode(m,data).roads[0].pts[0].every(v=>v===0));
+await check('Carte : données vides refusées',()=>bad(()=>decode(m,{elements:[]})));
+await check('Carte : réponse partielle refusée',()=>bad(()=>decode(m,{...data,remark:'timeout'})));
+await check('Carte : géométrie invalide refusée',()=>bad(()=>decode(m,{elements:[{...data.elements[0],geometry:[{lat:100,lon:0},{lat:49,lon:0}]}]})));
+await check('Carte : doublons ignorés',()=>decode(m,{elements:[...data.elements,data.elements[0]]}).roads.length===1);
+await check('Carte : export licence et import',()=>{const p=pack(b,data);return p.license==='ODbL'&&unpack(m,p).roads.length===1;});
+await check('Carte : autre zone refusée',()=>bad(()=>unpack(m,pack([0,0,1,1],data))));
+await check('Carte : format invalide refusé',()=>bad(()=>unpack(m,{data})));
+await check('Carte : rotation identique au tracé',()=>{const p=screenPoint([100,0],{...c,rotation:-90});return Math.abs(p[0]-160)<1e-6&&p[1]<205;});
+await check('Carte : noms visibles hors flèche',()=>visibleLabels({labels:[{name:'a',xy:[0,0],kind:'place'},{name:'b',xy:[0,-200],kind:'place'}]},c,.48).map(x=>x.name).join()==='b');
+await check('Carte : zoom modifie projection',()=>screenPoint([0,-100],c,.96)[1]<screenPoint([0,-100],c,.48)[1]);
+await check('Carte : rapport sans coordonnées',()=>!/(bbox|origin|geometry|latitude|longitude|\"xy\"|Village test)/.test(JSON.stringify(safeMap(decode(m,data),{requests:1}))));
+await check('Carte : hors ligne et navigation non validés',()=>!safeMap(decode(m,data)).horsLigneValide&&!safeMap(null).validationNavigation);
+await check('Carte : téléchargement simulé, une requête POST',async()=>{let calls=0;const r=await fetchMap(b,undefined,async(url,o)=>{calls++;if(o.method!=='POST'||o.credentials!=='omit'||!o.body.get('data').includes('way[highway]'))throw Error('Requête invalide');return new Response(JSON.stringify(data));});return calls===1&&r.elements.length===2;});
+await check('Carte : refus HTTP sans relance',async()=>{let n=0;try{await fetchMap(b,undefined,async()=>{n++;return new Response('',{status:429});});return false;}catch{return n===1;}});
+await check('Carte : limite taille annoncée',async()=>{try{await fetchMap(b,undefined,async()=>new Response('',{headers:{'content-length':String(MAX_BYTES+1)}}));return false;}catch{return true;}});
+const reussis=details.filter(x=>x.ok).length;return {...old,version:VERSION,tests:details.length,reussis,echecs:details.length-reussis,details};}
