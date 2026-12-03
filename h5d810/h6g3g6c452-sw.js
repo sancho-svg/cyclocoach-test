@@ -1,4 +1,4 @@
-const CACHE='cyclocoach-g6c452-time-turn-v1';
+const CACHE='cyclocoach-g6c452-time-turn-v2';
 const assets=["h6g3g6c452.html", "h6g3g6c452-sw.js", "h6g3g6c452-ui.mjs", "h6g3g6c451-voice.mjs", "h6g3g6c451-tests.mjs", "h6g3g6c452-nav.mjs", "h6g3g6c45-manoeuvres.mjs", "h6g3g6c45-reroute.mjs", "h6g3g6c45-local.mjs", "h6g3g6c45-strategy-ui.mjs", "h6g3g6c452-tests.mjs", "h6g3g6c442-ui.mjs", "h6g3g6c442-network.mjs", "h6g3g6c442-tests.mjs", "h6g3g6c44-map.mjs", "h6g3g6c44-tests.mjs", "h6g3g6c43-strategy.mjs", "h6g3g6c43-tests.mjs", "h6g3g6c42-relief.mjs", "h6g3g6c42-ui.mjs", "h6g3g6c42-tests.mjs", "h6g3g6c41-gpx.mjs", "h6g3g6c41-tests.mjs"].map(x=>new URL(x,self.location.href).href);
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(assets.map(u=>new Request(u,{cache:'reload',credentials:'same-origin'})));await self.skipWaiting();})()));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
