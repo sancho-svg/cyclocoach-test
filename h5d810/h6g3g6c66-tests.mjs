@@ -1,0 +1,21 @@
+import {inspectLocal,reuseOrExtract} from './h6g3g6c66-reuse.mjs';
+import {mergeMissing} from './h6g3g6c64-pack.mjs';
+const zones=[[49,0,49.01,.01],[49.01,0,49.02,.01]].map(bbox=>({id:bbox.join(','),bbox}));
+const plan={zones,gaps:[],segmentBreaks:0,radius:1000};
+const raw={elements:[{type:'node',id:1,lat:49,lon:0},{type:'node',id:2,lat:49.01,lon:.01},{type:'way',id:3,nodes:[1,2],tags:{highway:'residential'}}]};
+const record=(z,r=raw)=>({zoneId:z.id,raw:r,bytes:new TextEncoder().encode(JSON.stringify(r)).length});
+const a=record(zones[0]),b=record(zones[1]);
+export async function runReuseTests(){const out=[],t=async(n,fn)=>{try{if(!await fn())throw Error('Résultat incorrect');out.push(['C66 · '+n,true]);}catch(e){out.push(['C66 · '+n,false,e.message]);}},reject=async(fn,match)=>{try{await fn();return false;}catch(e){return e.message.includes(match);}},forbidden=()=>{throw Error('Appel interdit');};
+await t('Plan complet : aucune lecture PBF ni écriture',async()=>{const r=await reuseOrExtract(plan,{load:async()=>[a,b],extract:forbidden,commit:forbidden});return r.reused&&r.skipped===2&&r.add.length===0&&r.coverage.complete===2;});
+await t('Réutilisation sans sélectionner un fichier',async()=>{const r=await reuseOrExtract(plan,{load:async()=>[a,b],commit:forbidden});return r.reused;});
+await t('Plan partiel : seulement la zone manquante',async()=>{let calls=0;const r=await reuseOrExtract(plan,{load:async()=>[a],extract:async p=>{calls++;if(p.zones.length!==1||p.zones[0].id!==b.zoneId)throw Error('Plan incorrect');return {records:[b],declaredBounds:false};},commit:async(p,v)=>mergeMissing(p,[a],v)});return calls===1&&r.add.length===1&&r.skipped===1&&r.coverage.complete===2;});
+await t('Plan neuf : toutes les zones demandées',async()=>{const r=await reuseOrExtract(plan,{load:async()=>[],extract:async p=>({records:p.zones.map(z=>record(z))}),commit:async(p,v)=>mergeMissing(p,[],v)});return r.add.length===2&&r.skipped===0;});
+await t('Plan partiel sans fichier : message explicite',()=>reject(()=>reuseOrExtract(plan,{load:async()=>[a],commit:forbidden}),'1 zone(s) manquante(s)'));
+await t('Zone existante invalide : pas de remplacement',()=>reject(()=>reuseOrExtract(plan,{load:async()=>[record(zones[0],{elements:[{type:'way',id:3,nodes:[1,2]}]})],extract:forbidden,commit:forbidden}),'Cartes existantes invalides'));
+await t('Zone existante sans route : refus',()=>reject(()=>inspectLocal(plan,{load:async()=>[record(zones[0],{elements:[]})]}),'sans route'));
+await t('Versions divergentes : refus',()=>reject(()=>inspectLocal(plan,{load:async()=>[a,record(zones[1],{elements:raw.elements.map(e=>e.id===1?{...e,lat:49.001}:e)})]}),'divergentes'));
+await t('Annulation : aucune écriture',()=>reject(()=>reuseOrExtract(plan,{load:async()=>[a],extract:async()=>{throw Error('Extraction annulée');},commit:forbidden}),'annulée'));
+await t('Plan modifié pendant lecture : aucune écriture',async()=>{let n=0;return reject(()=>reuseOrExtract(plan,{load:async()=>[a],extract:async()=>({records:[b]}),check:()=>{if(++n===2)throw Error('Plan modifié');},commit:forbidden}),'Plan modifié');});
+await t('Extraction incomplète : aucune écriture',()=>reject(()=>reuseOrExtract(plan,{load:async()=>[a],extract:async()=>({records:[]}),commit:forbidden}),'Extraction incomplète'));
+await t('Zone ajoutée simultanément : pas de doublon',async()=>{const r=await reuseOrExtract(plan,{load:async()=>[a],extract:async()=>({records:[b]}),commit:async(p,v)=>mergeMissing(p,[a,b],v)});return r.add.length===0&&r.skipped===2&&r.coverage.complete===2;});
+return out;}
