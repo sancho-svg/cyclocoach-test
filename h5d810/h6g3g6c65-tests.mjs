@@ -1,0 +1,19 @@
+import {extractPBF} from './h6g3g6c65-pbf.mjs';
+import {mergeMissing} from './h6g3g6c64-pack.mjs';
+const enc=new TextEncoder(), cat=(...a)=>Uint8Array.from(a.flatMap(x=>[...x])),v=n=>{let x=BigInt(n),a=[];while(x>=128n){a.push(Number(x&127n)|128);x>>=7n;}a.push(Number(x));return Uint8Array.from(a);},z=n=>n<0?-2*n-1:2*n, f=(k,n)=>cat(v(k*8),v(n)), b=(k,x)=>cat(v(k*8+2),v(x.length),x),s=(k,t)=>b(k,enc.encode(t)),p=(k,a)=>b(k,cat(...a.map(v))),box=[49.001,.001,49.009,.009],zone={id:box.join(','),bbox:box},plan={zones:[zone],gaps:[],segmentBreaks:0};
+function blob(type,body,compressed=false){const payload=compressed?body: b(1,body),h=cat(s(1,type),f(3,payload.length)),prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,h.length);return cat(prefix,h,payload);}
+function fixture({bounds=true,feature='',missing=false,unsorted=false,dense=false,barrier=false,relation=false,far=false}={}){const bb=cat(f(1,z(0)),f(2,z(10000000)),f(3,z(49010000000)),f(4,z(49000000000))),header=cat(...(bounds?[b(1,bb)]:[]),s(4,'OsmSchema-V0.6'),s(4,'DenseNodes'),...(feature?[s(4,feature)]:[]));const st=b(1,cat(...['','highway','residential','barrier','gate','type','restriction','from','via','to','no_left_turn'].map(t=>s(1,t))));const node=(id,y,x,t=false)=>b(1,cat(f(1,z(id)),f(8,z(y)),f(9,z(x)),...(t?[p(2,[3]),p(3,[4])]:[])));let ns=unsorted?cat(node(2,490100000,100000),node(1,490000000,0)):cat(node(1,490000000,0),node(2,490100000,100000),...(barrier?[node(3,490050000,50000,true)]:[]));if(dense)ns=b(2,cat(p(1,[z(1),z(1)]),p(8,[z(490000000),z(100000)]),p(9,[z(0),z(100000)]),p(10,[0,0])));const way=b(3,cat(f(1,4),p(2,[1]),p(3,[2]),p(8,missing?[z(1),z(1),z(9)]:[z(1),z(1)])));const rel=relation?b(4,cat(f(1,5),p(2,[5,6]),p(3,[6,10]),p(8,[7,8,9]),p(9,[z(4),z(-2),z(2)]),p(10,[1,0,1]))):new Uint8Array();return new Blob([blob('OSMHeader',header),blob('OSMData',cat(st,b(2,cat(ns,way,rel))))]);}
+export async function runPBFTests(){const out=[],t=async(n,fn)=>{try{if(!await fn())throw Error('Résultat incorrect');out.push(['C65 · '+n,true]);}catch(e){out.push(['C65 · '+n,false,e.message]);}},reject=async(fn,match)=>{try{await fn();return false;}catch(e){return e.message.includes(match);}},extract=(options={},o={})=>extractPBF(plan,fixture(options),o);
+await t('PBF brut et rectangle déclaré',async()=>{const r=await extract();return r.declaredBounds&&r.records[0].raw.elements.length===3;});
+await t('Nœuds denses et deltas',async()=>{const r=await extract({dense:true});return r.records[0].raw.elements[1].lat===49.01;});
+await t('Barrière et tags conservés',async()=>{const r=await extract({barrier:true});return r.records[0].raw.elements.some(e=>e.tags?.barrier==='gate');});
+await t('Restriction et membres conservés',async()=>{const r=await extract({relation:true});return r.records[0].raw.elements.some(e=>e.type==='relation'&&e.members.length===3);});
+await t('Absence rectangle sans confirmation refusée',()=>reject(()=>extract({bounds:false}),'confirmer'));
+await t('Absence rectangle confirmée signalée',async()=>!(await extract({bounds:false},{declared:true})).declaredBounds);
+await t('Rectangle externe refusé',()=>{const q=[50,1,51,2];return reject(()=>extractPBF({zones:[{bbox:q,id:q.join(',')}]},fixture()),'insuffisant');});
+await t('Historique refusé',()=>reject(()=>extract({feature:'HistoricalInformation'}),'non prise en charge'));
+await t('Nœuds non triés refusés',()=>reject(()=>extract({unsorted:true}),'non triés'));
+await t('Voie incomplète refusée',()=>reject(()=>extract({missing:true}),'incomplète'));
+await t('Fichier tronqué refusé',()=>{const x=fixture();return reject(()=>extractPBF(plan,x.slice(0,x.size-1)),'tronqué');});
+await t('Conservation des zones existantes',async()=>{const {records}=await extract();const r=mergeMissing(plan,records,records);return r.add.length===0&&r.skipped===1;});
+return out;}

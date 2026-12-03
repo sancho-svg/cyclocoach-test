@@ -1,0 +1,2 @@
+import {extractPBF} from './h6g3g6c65-pbf.mjs';
+self.onmessage=async({data})=>{try{let last=0,phase='';const result=await extractPBF(data.plan,data.file,{declared:data.declared,progress:(p,n)=>{const now=Date.now();if(p!==phase||now-last>=500||n===1){phase=p;last=now;self.postMessage({progress:p,percent:Math.round(n*100)});}}});self.postMessage({result});}catch(e){self.postMessage({error:e.message||String(e)});}};
