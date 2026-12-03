@@ -1,0 +1,13 @@
+import {PriorityPilot} from './h6g3g6c53-priority.mjs';
+import {AdviceGate} from './h6g3g6c51-cadence.mjs';
+import {voiceEngine} from './h6g3g6c451-voice.mjs';
+export function renderPriorityPilot(parent){
+ const q=id=>parent.querySelector(`[data-c53="${id}"]`),owner={};let p=null,gate=null,callback=null,clock=0,log=[];
+ const draw=()=>{q('status').textContent=p?.running?`Roulage : ${p.activeSec} s · pauses : ${p.pauseSec} s · hydratations en attente : ${p.pending.length} · prochaine dans ${p.nextWater-p.activeSec} s de roulage · ${p.busyRoad?'zone GPS prioritaire':'zone GPS dégagée'} · ${p.active?.text||'aucune annonce en cours'}${p.failed?' · échec vocal, réessayer':''}`:'Banc arrêté.';q('log').textContent=log.join('\n');for(const b of parent.querySelectorAll('button[data-action]'))b.disabled=!p?.running;q('finish').disabled=!callback||!p?.running;q('start').disabled=!!p?.running;q('audible').disabled=!!p?.running;};
+ const stop=()=>{p?.stop();callback=null;draw();};
+ q('start').onclick=()=>{log=[];gate=new AdviceGate();clock=0;const audio=q('audible').checked;const transport=audio?{speak(t,ok,fail){const r=voiceEngine.play(owner,t,success=>success?ok():fail());if(!r.ok)fail();},cancel(){voiceEngine.stop(owner);}}:{speak(t,ok,fail){callback={ok,fail};},cancel(){callback=null;}};p=new PriorityPilot({transport,event:t=>{log.unshift(t);log=log.slice(0,40);draw();}});p.start();draw();};
+ q('stop').onclick=stop;
+ for(const b of parent.querySelectorAll('button[data-action]'))b.onclick=()=>{if(!p?.running)return;switch(b.dataset.action){case 'roll':p.roll(300);clock+=300000;gate.clear();break;case 'pause':p.pause(300);clock+=300000;gate.clear();break;case 'road':p.roadEvent('right');gate.clear();break;case 'off':p.roadEvent('off');gate.clear();break;case 'return':p.roadEvent('return');gate.clear();break;case 'join':p.roadEvent('join');gate.clear();break;case 'clear':p.clearRoad();break;case 'loss':gate.clear();p.loss();break;case 'retry':p.retry();break;case 'resume':p.roll(1);clock+=1000;break;case 'cad':{if(p.moving)p.roll(30);let advice=null;for(let i=0;i<=30;i++){const a=gate.step({now:clock,measurement:{rpm:83,valid:true},low:89,high:91,moving:p.moving,slope:5,priorityBusy:p.busyRoad||p.pending.length>0||!!p.active,source:'simulation'});if(a)advice=a;if(i<30)clock+=1000;}if(!p.cadence(advice))log.unshift('Aucun nouveau conseil : temporisation, priorité ou mesure non admissible.');break;}}draw();};
+ q('finish').onclick=()=>{const c=callback;callback=null;c?.ok();draw();};
+ addEventListener('pagehide',stop);document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});draw();return {stop};
+}
