@@ -1,0 +1,42 @@
+import {stablePoint,buildTrace,createLocalTrace,metres} from './h6g3g6c76-trace.mjs';
+import {createTraceObservation} from './h6g3g6c75-observe.mjs';
+import {fixAt,point} from './h6g3g6c74-match.mjs';
+export function runLocalTraceTests(){
+ const out=[],t=(n,f)=>{try{out.push(['C76 · '+n,!!f()]);}catch(e){out.push(['C76 · '+n,false,e.message]);}},throws=f=>{try{f();return false;}catch{return true;}},p=(x,y)=>{const a=point(x,y);return {lat:a.latitude,lon:a.longitude};},fixes=(x=0,y=0,a=3)=>[0,1,2].map(s=>fixAt(x,y,s,a));
+ t('Trois positions stables en 2 s',()=>metres(stablePoint(fixes(),102000),p(0,0))<.01);
+ t('Deux positions insuffisantes',()=>!stablePoint(fixes().slice(1),102000));
+ t('Horodatages identiques refusés',()=>!stablePoint([fixAt(0,0,0),fixAt(0,0,0),fixAt(0,0,0)],102000));
+ t('Fenêtre trop courte refusée',()=>!stablePoint([fixAt(0,0,0),fixAt(0,0,.5),fixAt(0,0,1)],101000));
+ t('Précision 10 m acceptée',()=>!!stablePoint(fixes(0,0,10),102000));
+ t('Précision 11 m refusée',()=>!stablePoint(fixes(0,0,11),102000));
+ t('Dispersion de 15 m refusée',()=>!stablePoint([fixAt(0,0,0),fixAt(15,0,1),fixAt(0,0,2)],102000));
+ t('Position périmée refusée',()=>!stablePoint(fixes(),105000));
+ t('Position future refusée',()=>!stablePoint(fixes(),101999));
+ t('Latitude hors domaine refusée',()=>!stablePoint(fixes().map(f=>({...f,latitude:81})),102000));
+ t('Positions rapides sur 2 s acceptées',()=>!!stablePoint(Array.from({length:11},(_,i)=>fixAt(0,0,i/5)),102000));
+ t('Trace 100 m, sans altitude inventée',()=>{let r=buildTrace(p(0,0),p(0,100));return Math.abs(r.length-100)<.01&&r.item.segments[0].every(p=>p.ele===null);});
+ t('Distance trop courte refusée',()=>throws(()=>buildTrace(p(0,0),p(0,30))));
+ t('Distance trop longue refusée',()=>throws(()=>buildTrace(p(0,0),p(0,300))));
+ t('Repères identiques refusés',()=>throws(()=>buildTrace(p(0,0),p(0,0))));
+ t('Repère invalide refusé',()=>throws(()=>buildTrace(p(0,0),{lat:null,lon:0})));
+ function rig(opts={}){let clock=100000,show=true,watch=0,clear=0,ok,no,trace=null;const states=[];const geo={watchPosition(a,b){watch++;ok=a;no=b;return watch;},clearWatch(){clear++;}};const m=createLocalTrace({geo,now:()=>clock,visible:()=>show,publish:s=>states.push(s),onTrace:x=>trace=x,...opts});return {m,states,trace:()=>trace,counts:()=>[watch,clear],send(x,y,s,a=3){let f=fixAt(x,y,s,a);clock=f.timestamp;ok({coords:f,timestamp:f.timestamp});return m.state();},err:()=>no({code:2}),tick(s){clock=100000+s*1000;m.tick();},hide(){show=false;m.tick();}};}
+ const start=()=>{let r=rig();r.m.capture('A');return r;},a=r=>{r.send(0,0,0);r.send(0,0,1);r.send(0,0,2);},b=(r,y=100)=>{r.tick(100);r.m.capture('B');r.send(0,y,100);r.send(0,y,101);r.send(0,y,102);};
+ t('Pas de GPS automatique',()=>rig().counts()[0]===0);
+ t('B avant A refusé',()=>{let r=rig();return !r.m.capture('B')&&r.counts()[0]===0;});
+ t('A confirmé libère le GPS',()=>{let r=start();a(r);return r.m.state().hasA&&!r.m.state().phase&&r.counts()[1]===1;});
+ t('A seul ne crée pas de tracé',()=>{let r=start();a(r);return !r.trace()&&!r.m.state().ready;});
+ t('Pas de double abonnement',()=>{let r=start();return !r.m.capture('A')&&r.counts()[0]===1;});
+ t('B confirmé : trace temporaire et GPS libéré',()=>{let r=start();a(r);b(r);return r.m.state().ready&&Math.abs(r.m.state().length-100)<.01&&r.counts()[1]===2&&!!r.trace();});
+ t('B trop proche : A conservé, aucun tracé',()=>{let r=start();a(r);b(r,20);return r.m.state().hasA&&!r.m.state().ready&&!r.trace();});
+ t('Réessai B possible',()=>{let r=start();a(r);b(r,20);b(r,100);return r.m.state().ready;});
+ t('Ticks ne créent pas de nouveaux échantillons',()=>{let r=start();r.send(0,0,0);r.tick(1);r.tick(2);return r.m.state().samples===1&&!r.m.state().hasA;});
+ t('Erreur interrompt la fenêtre',()=>{let r=start();r.send(0,0,0);r.send(0,0,1);r.err();r.send(0,0,2);return !r.m.state().hasA&&r.m.state().samples===1;});
+ t('Rejet de précision interrompt la fenêtre',()=>{let r=start();r.send(0,0,0);r.send(0,0,1,15);r.send(0,0,2);return r.m.state().samples===1;});
+ t('Timeout libère le GPS',()=>{let r=start();r.tick(30);return !r.m.state().phase&&r.counts()[1]===1;});
+ t('Annulation libère le GPS et ignore callbacks tardifs',()=>{let r=start();r.m.cancel();a(r);return !r.m.state().hasA&&r.counts()[1]===1;});
+ t('Masquage arrête le relevé',()=>{let r=start();r.hide();return !r.m.state().phase&&r.counts()[1]===1;});
+ t('Effacement détruit le tracé temporaire',()=>{let r=start();a(r);b(r);r.m.clear();return !r.trace()&&!r.m.state().ready&&!r.m.state().hasA;});
+ t('États publics sans coordonnées',()=>{let r=start();a(r);b(r);return r.states.every(s=>!/("lat"|"lon"|latitude|longitude|timestamp)/.test(JSON.stringify(s)));});
+ t('Trace temporaire utilisable par C75 avec GPS indépendant',()=>{let r=start();a(r);b(r);let cb,now=200000;const m=createTraceObservation({geo:{watchPosition(f){cb=f;return 0;},clearWatch(){}},now:()=>now});m.start(r.trace());const send=(y,s)=>{let f=fixAt(0,y,s);now=f.timestamp;cb({coords:f,timestamp:f.timestamp});return m.state().match;};return Math.abs(send(90,100).progress-90)<.1&&Math.abs(send(75,115).progress-75)<.1;});
+ return out;
+}
