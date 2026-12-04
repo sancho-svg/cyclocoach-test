@@ -1,0 +1,23 @@
+import {extractFragments as old} from './h6g3g6c70-pbf.mjs';
+import {extractFragments as fast} from './h6g3g6c71-pbf.mjs';
+const enc=new TextEncoder(), cat=(...a)=>Uint8Array.from(a.flatMap(x=>[...x])),v=n=>{let x=BigInt(n),a=[];while(x>=128n){a.push(Number(x&127n)|128);x>>=7n;}a.push(Number(x));return Uint8Array.from(a);},z=n=>n<0?-2*n-1:2*n, f=(k,n)=>cat(v(k*8),v(n)), b=(k,x)=>cat(v(k*8+2),v(x.length),x),s=(k,t)=>b(k,enc.encode(t)),p=(k,a)=>b(k,cat(...a.map(v))),box=[49.001,.001,49.009,.009],zone={id:box.join(','),bbox:box},plan={zones:[zone],gaps:[],segmentBreaks:0};
+function blob(type,body,compressed=false){const payload=compressed?body: b(1,body),h=cat(s(1,type),f(3,payload.length)),prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,h.length);return cat(prefix,h,payload);}
+function fixture({bounds=true,feature='',missing=false,unsorted=false,dense=false,barrier=false,relation=false,far=false}={}){const bb=cat(f(1,z(0)),f(2,z(10000000)),f(3,z(49010000000)),f(4,z(49000000000))),header=cat(...(bounds?[b(1,bb)]:[]),s(4,'OsmSchema-V0.6'),s(4,'DenseNodes'),...(feature?[s(4,feature)]:[]));const st=b(1,cat(...['','highway','residential','barrier','gate','type','restriction','from','via','to','no_left_turn'].map(t=>s(1,t))));const node=(id,y,x,t=false)=>b(1,cat(f(1,z(id)),f(8,z(y)),f(9,z(x)),...(t?[p(2,[3]),p(3,[4])]:[])));let ns=unsorted?cat(node(2,490100000,100000),node(1,490000000,0)):cat(node(1,490000000,0),node(2,490100000,100000),...(barrier?[node(3,490050000,50000,true)]:[]));if(dense)ns=b(2,cat(p(1,[z(1),z(1)]),p(8,[z(490000000),z(100000)]),p(9,[z(0),z(100000)]),p(10,[0,0])));const way=b(3,cat(f(1,4),p(2,[1]),p(3,[2]),p(8,missing?[z(1),z(1),z(9)]:[z(1),z(1)])));const rel=relation?b(4,cat(f(1,5),p(2,[5,6]),p(3,[6,10]),p(8,[7,8,9]),p(9,[z(4),z(-2),z(2)]),p(10,[1,0,1]))):new Uint8Array();return new Blob([blob('OSMHeader',header),blob('OSMData',cat(st,b(2,ns))),blob('OSMData',cat(st,b(2,way))),...(relation?[blob('OSMData',cat(st,b(2,rel)))]:[]),...(far?[blob('OSMData',cat(st,b(2,node(99,491000000,2000000,true))))]:[])]);}
+export async function runOptimizedPBFTests(){const out=[],t=async(n,fn)=>{try{if(!await fn())throw Error('Résultat incorrect');out.push(['C71 · '+n,true]);}catch(e){out.push(['C71 · '+n,false,e.message]);}},reject=async(fn,match)=>{try{await fn();return false;}catch(e){return e.message.includes(match);}},same=async(opts={},extra={})=>{const f=fixture(opts),a=await old(plan,f,extra),b=await fast(plan,f,extra);return JSON.stringify(a.records)===JSON.stringify(b.records)&&a.declaredBounds===b.declaredBounds;};
+await t('PBF brut multibloc : égalité C70',()=>same());
+await t('Nœuds denses : égalité C70',()=>same({dense:true}));
+await t('Barrière dans la zone : égalité C70',()=>same({barrier:true}));
+await t('Restriction et membres : égalité C70',()=>same({relation:true}));
+await t('Bloc géographique distant : égalité C70',()=>same({far:true}));
+await t('Lecture tamponnée et passages inutiles évités',async()=>{const r=await fast(plan,fixture({far:true}));return r.metrics.reads===3&&r.metrics.skipped>=5&&r.metrics.phases.length===3&&r.metrics.decoded<r.metrics.blocks*3;});
+await t('Chronométrage et progression des phases',async()=>{let n=0;const r=await fast(plan,fixture(),{progress:(p,q,m)=>{if(q<0||q>1||m.elapsedMs<0)throw Error('Mesure invalide');n++;}});return n>6&&r.metrics.elapsedMs>=0&&r.metrics.phases.every(p=>p.ms>=0);});
+await t('PBF sans rectangle : refus sans consentement',()=>reject(()=>fast(plan,fixture({bounds:false})),'confirmer'));
+await t('PBF sans rectangle confirmé : égalité C70',()=>same({bounds:false},{declared:true}));
+await t('Nœuds non triés refusés',()=>reject(()=>fast(plan,fixture({unsorted:true})),'non triés'));
+await t('Dépendance de voie manquante refusée',()=>reject(()=>fast(plan,fixture({missing:true})),'incomplète'));
+await t('Fichier tronqué refusé',()=>{const f=fixture();return reject(()=>fast(plan,f.slice(0,f.size-1)),'tronqué');});
+await t('Format historique refusé',()=>reject(()=>fast(plan,fixture({feature:'HistoricalInformation'})),'non prise en charge'));
+await t('Annulation via progression',()=>reject(()=>fast(plan,fixture(),{progress:()=>{throw Error('Annulée');}}),'Annulée'));
+await t('Deux rectangles simultanés : égalité C70',async()=>{const bbox=[49.002,.002,49.008,.008],p={zones:[zone,{id:bbox.join(','),bbox}]},f=fixture({barrier:true,relation:true});const a=await old(p,f),b=await fast(p,f);return JSON.stringify(a.records)===JSON.stringify(b.records);});
+await t('Coordonnées hors rectangle déclaré refusées',()=>{const bbox=[50,1,51,2];return reject(()=>fast({zones:[{bbox,id:bbox.join(',')}]},fixture()),'insuffisant');});
+return out;}
