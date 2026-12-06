@@ -1,0 +1,41 @@
+import {compare,run,workload,SAVE_MS} from './h6g3g6c88-engine.mjs';
+export function runTests(){const out=[];function test(n,f){try{if(!f())throw Error('Assertion non satisfaite');out.push({n,ok:true})}catch(e){out.push({n,ok:false,error:e.message})}}
+ const normal=compare(5),inc=compare(5,'incidents'),stable=compare(5,'stable'),long=compare(60,'incidents');
+ const ev=workload(1,'incidents'),r=run(ev),a=run(ev,'baseline');
+ function rejects(f){try{f();return false}catch{return true}}
+ test('Même trace intégrale normale',()=>normal.invariants.trace);
+ test('Même nombre et somme des mesures',()=>normal.invariants.totals);
+ test('Même nombre de calculs de données',()=>normal.baseline.calculations===normal.optimized.calculations);
+ test('Même état final normal',()=>normal.invariants.final);
+ test('Même séquence des événements prioritaires',()=>normal.invariants.critical);
+ test('Événements prioritaires affichés au même instant simulé',()=>normal.invariants.criticalImmediate);
+ test('Moins de demandes de rendu normales',()=>normal.optimized.renderRequests<normal.baseline.renderRequests);
+ test('Moins de demandes de sauvegarde normales',()=>normal.optimized.saveRequests<normal.baseline.saveRequests);
+ test('Espacement des points au plus dix secondes en phase active',()=>normal.invariants.checkpointBound);
+ test('Mesures constantes conservées intégralement',()=>stable.passed);
+ test('Rendus identiques évités en conditions stables',()=>stable.optimized.renderRequests<stable.optimized.viewChecks);
+ test('Scénario incidents : invariants conservés',()=>inc.passed);
+ test('Scénario incidents : aucune mesure pendant masquage',()=>ev.filter(e=>e.t>=20000&&e.t<35000).every(e=>e.k==='hide'));
+ test('Masquage : point de sauvegarde immédiat',()=>r.checkpoints.some(x=>x.t===20000&&!x.active));
+ test('Reprise : point immédiat',()=>r.checkpoints.some(x=>x.t===35000&&x.active));
+ test('Aucune sauvegarde périodique pendant masquage',()=>!r.checkpoints.some(x=>x.t>20000&&x.t<35000));
+ test('GPS absent : aucune position fictive pendant absence',()=>!ev.some(e=>e.k==='gps'&&e.t>=10000&&e.t<13000));
+ test('Cadence absente : valeur nulle au sens manquante, pas zéro',()=>r.totals.cadMissing===20&&ev.filter(e=>e.k==='sample'&&e.t>=42000&&e.t<47000).every(e=>e.v[0]===null));
+ test('Alerte GPS immédiatement visible sans ancienne position',()=>r.frames.some(f=>f.t===10000&&f.status==='GPS absent'&&f.gps===null));
+ test('Reprise sans ancienne mesure',()=>r.frames.some(f=>f.t===35000&&f.cad===null&&f.hr===null&&f.gps===null));
+ test('Fin : point immédiat et état terminé',()=>r.checkpoints.at(-1).finished&&r.checkpoints.at(-1).t===60000);
+ test('Aucun traitement en phase masquée dans la trace générée',()=>inc.invariants.background&&r.trace.filter(e=>e.t>20000&&e.t<35000).length===0);
+ test('Cadence manquante identique dans les deux modes',()=>r.totals.cadMissing===a.totals.cadMissing);
+ test('Charge longue 60 min : invariants conservés',()=>long.passed);
+ test('Charge longue : borne de sauvegarde respectée',()=>long.optimized.maxCheckpointGapMs<=SAVE_MS);
+ test('Durée hors limites refusée',()=>rejects(()=>workload(61))&&rejects(()=>workload(0)));
+ test('Scénario inconnu refusé',()=>rejects(()=>workload(1,'x')));
+ test('Chronologie rétrograde refusée',()=>rejects(()=>run([{t:1,k:'start'},{t:0,k:'finish'}])));
+ test('Mesure hors phase visible refusée',()=>rejects(()=>run([{t:0,k:'start'},{t:1,k:'hide'},{t:2,k:'sample',v:[90,130]},{t:3,k:'finish'}])));
+ test('Mesure invalide refusée',()=>rejects(()=>run([{t:0,k:'start'},{t:1,k:'sample',v:[NaN,130]},{t:2,k:'finish'}])));
+ test('Événement après fin refusé',()=>rejects(()=>run([{t:0,k:'start'},{t:1,k:'finish'},{t:2,k:'start'}])));
+ test('Fin absente refusée',()=>rejects(()=>run([{t:0,k:'start'}])));
+ test('Toutes les transitions prioritaires demandent un point immédiat',()=>r.critical.every(e=>r.checkpoints.some(x=>x.t===e.t)));
+ test('Aucune opération de rendu ou de sauvegarde entre masquage et reprise',()=>r.metrics.backgroundWork===0&&!r.frames.some(f=>f.t>20000&&f.t<35000));
+ return out;
+}
