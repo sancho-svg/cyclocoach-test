@@ -1,0 +1,25 @@
+import * as E from './h6g3g6-core-sim4d2-crypto.mjs';
+import * as Z from './h6g3g6-core-sim4d2-compression.mjs';
+import * as B from './h6g3g6-core-sim4d2-security.mjs';
+import {fixture,runTests as prior} from './h6g3g6-core-sim4d2-compression-tests.mjs';
+const pass='Simulation uniquement — vélo 2026 🚴',wrong='Simulation différente — vélo 2026 🚴';
+export async function runCryptoTests(progress=()=>{},out=[]){const raw=async(n=3)=>Z.utf8(await B.encode(fixture(n)));const reject=async(f,pattern)=>{try{await f();return false}catch(e){return !pattern||pattern.test(e.message)}};async function test(name,fn){const t=performance.now();try{const m=await fn();if(!m)throw Error('Assertion non satisfaite');out.push({name,ok:true,...(typeof m==='object'?{metrics:m}:{})})}catch(e){out.push({name,ok:false,error:String(e.message)})}out.at(-1).durationMs=performance.now()-t;progress(out.length)}
+let r,z;
+await test('SIM4D2 : disponibilité cryptographique et vecteur AES-GCM',async()=>{if(!E.available())return false;const k=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt']);const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:new Uint8Array(12)},k,new Uint8Array(0)));return Array.from(c,x=>x.toString(16).padStart(2,'0')).join('')==='530f8afbc74536b9a963b4f1c4cb738b'});
+await test('SIM4D2 : compression puis chiffrement et restitution exacte',async()=>{r=await raw();z=await E.encryptArchive(r,pass,pass);return z.metrics.roundTripIdentical&&z.metrics.overheadBytes===52&&Z.same(r,(await E.decryptArchive(z.bytes,pass,r)).bytes)});
+await test('SIM4D2 : sel et IV distincts à chaque chiffrement',async()=>{const a=await E.encryptArchive(r,pass,pass);return !Z.same(a.bytes.subarray(8,24),z.bytes.subarray(8,24))&&!Z.same(a.bytes.subarray(24,36),z.bytes.subarray(24,36))&&!Z.same(a.bytes,z.bytes)&&Z.same(r,(await E.decryptArchive(a.bytes,pass)).bytes)});
+await test('SIM4D2 : phrase incorrecte refusée',()=>reject(()=>E.decryptArchive(z.bytes,wrong),/Authentification impossible/));
+await test('SIM4D2 : phrase vide, courte ou trop longue refusée',async()=>await reject(()=>E.encryptArchive(r,'',''))&&await reject(()=>E.encryptArchive(r,'court','court'))&&await reject(()=>E.encryptArchive(r,'a'.repeat(1025),'a'.repeat(1025))));
+await test('SIM4D2 : confirmation différente refusée',()=>reject(()=>E.encryptArchive(r,pass,wrong),/diffèrent/));
+await test('SIM4D2 : version inconnue et format non chiffré refusés',async()=>{const b=z.bytes.slice();b[7]^=1;return await reject(()=>E.decryptArchive(b,pass),/version/)&&await reject(()=>E.decryptArchive(r,pass),/version/)});
+await test('SIM4D2 : sel modifié et IV modifié refusés',async()=>{const a=z.bytes.slice(),b=z.bytes.slice();a[8]^=1;b[24]^=1;return await reject(()=>E.decryptArchive(a,pass),/Authentification/)&&await reject(()=>E.decryptArchive(b,pass),/Authentification/)});
+await test('SIM4D2 : texte chiffré et tag modifiés refusés',async()=>{const a=z.bytes.slice(),b=z.bytes.slice();a[36]^=1;b[b.length-1]^=1;return await reject(()=>E.decryptArchive(a,pass),/Authentification/)&&await reject(()=>E.decryptArchive(b,pass),/Authentification/)});
+await test('SIM4D2 : troncature et octet ajouté refusés',async()=>{const a=new Uint8Array(z.bytes.length+1);a.set(z.bytes);return await reject(()=>E.decryptArchive(z.bytes.slice(0,-1),pass))&&await reject(()=>E.decryptArchive(a,pass))});
+await test('SIM4D2 : limites de taille avant cryptographie',async()=>await reject(()=>E.decryptArchive(new Uint8Array(1),pass))&&await reject(()=>E.decryptArchive(new Uint8Array(E.MAX_ENCRYPTED+1),pass)));
+await test('SIM4D2 : archive source invalide refusée',()=>reject(()=>E.encryptArchive(Z.utf8('{}'),pass,pass)));
+await test('SIM4D2 : Unicode, espaces et phrase non normalisée conservés',async()=>{const a=Z.utf8(' \n'+new TextDecoder().decode(r)+'\r\n'),p='  phrase fictive é vélo 🚴  ',b=await E.encryptArchive(a,p,p);return Z.same(a,(await E.decryptArchive(b.bytes,p)).bytes)&&await reject(()=>E.decryptArchive(b.bytes,p.trim()))&&await reject(()=>E.decryptArchive(b.bytes,p.normalize('NFD')))});
+await test('SIM4D2 : référence différente refusée, absence de référence explicite',async()=>{const d=await E.decryptArchive(z.bytes,pass);return d.metrics.referenceIdentical===null&&await reject(async()=>E.decryptArchive(z.bytes,pass,await raw(4)),/référence différent/)});
+await test('SIM4D2 : archive de 666 mesures et diagnostic sans secret',async()=>{const a=await raw(666),b=await E.encryptArchive(a,pass,pass),d=await E.decryptArchive(b.bytes,pass,a);return Z.same(a,d.bytes)&&!JSON.stringify(b.metrics).includes(pass)&&!JSON.stringify(d.metrics).includes(pass)&&b.metrics});
+await test('SIM4D2 : archive de 43 200 mesures, restitution intégrale',async()=>{const a=await raw(43200),b=await E.encryptArchive(a,pass,pass),d=await E.decryptArchive(b.bytes,pass,a);return Z.same(a,d.bytes)&&d.metrics.referenceIdentical===true&&b.metrics});
+return out}
+export async function runTests(progress=()=>{}){return runCryptoTests(progress,await prior(progress))}
