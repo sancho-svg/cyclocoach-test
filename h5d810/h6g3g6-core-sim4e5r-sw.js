@@ -1,0 +1,4 @@
+const CACHE='cyclocoach-core-sim4e5r-v1';const FILES=['h6g3g6-core-sim4e5r.html', 'h6g3g6-core-sim4e5r-ui.mjs', 'h6g3g6-core-sim4e5r-sw.js', 'h6g3g6-core-sim4e5r-store.mjs', 'h6g3g6-core-sim4e5r-blocks.mjs', 'h6g3g6-core-sim4e5r-package.mjs', 'h6g3g6-core-sim4e5r-staged.mjs', 'h6g3g6-core-sim4e5r-compression.mjs', 'h6g3g6-core-sim4e5r-security.mjs', 'h6g3g6-core-sim4e5r-legacy-model.mjs', 'h6g3g6-core-sim4e5r-legacy-engine.mjs'].map(x=>new URL(x,self.location.href).href);
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(FILES.map(x=>new Request(x,{cache:'reload'})));await self.skipWaiting()})()));
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&FILES.includes(e.request.url))e.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(e.request)||fetch(e.request)})())});
