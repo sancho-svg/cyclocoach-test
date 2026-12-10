@@ -1,0 +1,16 @@
+import * as S from './h6g3g6-core-sim5c-store.mjs';
+import * as C from './h6g3g6-core-sim5c-session.mjs';
+import * as B from './h6g3g6-core-sim5c-bridge.mjs';
+export const CAP=1000;
+const fail=m=>{throw Error(m)};
+export const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Only confirmed IndexedDB rows feed the live accumulator. Historical notices are never re-issued.
+export class Live {
+ constructor(db){if(db.name!==S.DB&&!db.name.startsWith(S.DB+'.test.live.'))fail('Base de direct fictif uniquement');this.db=db;this.acc=B.accumulator();this.id=null;this.revision=null;this.phase='closed';this.current=null;this.newNotices=[];this.activity=null;this.busy=false;}
+ async sync({emit=false}={}){this.current=null;this.newNotices=[];const x=await C.read(this.db);let a=x.activity;if(!a&&x.meta.count){const list=await S.list(this.db,null,2);if(list.length!==1)fail('Une seule activité manuelle autorisée');a=list[0];}if(!a){this.id=null;this.phase='closed';this.activity=null;this.revision=x.meta.revision;this.acc=B.accumulator();return this.snapshot()}
+ if(a.count>CAP||a.planCount>CAP)fail('Plafond du banc direct dépassé');const changed=a.id!==this.id; if(changed||a.count<this.acc.count||a.planCount<this.acc.planCount){this.acc=B.accumulator();this.id=a.id;}
+ try{const plans=await S.rows(this.db,'plans',a.id,this.acc.planCount+1,CAP);for(const p of plans)this.acc.addPlan(p);const rows=await S.rows(this.db,'samples',a.id,this.acc.count,CAP);let fresh=[];for(const row of rows){const n=this.acc.push(row);if(n)fresh.push(n);}if(this.acc.count!==a.count||this.acc.planCount!==a.planCount||(await S.state(this.db)).revision!==x.meta.revision)fail('Lecture incohérente ou révision modifiée');this.revision=x.meta.revision;this.activity=a;this.phase=a.phase;this.current=a.phase==='active'?this.acc.last():null;this.newNotices=emit&&a.phase==='active'?fresh:[];return this.snapshot()}catch(e){this.acc=B.accumulator();this.id=null;this.current=null;this.newNotices=[];this.revision=null;throw e;}}
+ async command(action,options={}){if(this.busy)fail('Commande en cours');this.busy=true;this.current=null;this.newNotices=[];try{if(this.revision===null)fail('Relire la base avant toute commande');if(action==='start'&&this.id)fail('Une seule activité manuelle autorisée');if(action!=='start'&&!this.activity)fail('Aucune séance');if(['sample','plan','resume'].includes(action)&&(this.activity?.count??0)+(action==='sample'?(options.n??1):1)>CAP)fail('Plafond de 1 000 mesures atteint');const result=await C.command(this.db,this.revision,action,options);try{return await this.sync({emit:!['recover','resume','pause','finish'].includes(action)})}catch(e){this.revision=null;fail('Écriture confirmée, lecture non confirmée : '+e.message)}}finally{this.busy=false;}}
+ async reopen(wall=Date.now()){await this.sync();if(['active','paused'].includes(this.phase))await this.command('recover',{wall});this.current=null;this.newNotices=[];return this.snapshot()}
+ snapshot(){return {id:this.id,revision:this.revision,phase:this.phase,samples:this.activity?.count??0,plans:this.activity?.planCount??0,gaps:structuredClone(this.activity?.gaps??[]),current:structuredClone(this.current),newNotices:structuredClone(this.newNotices),analysis:this.acc.summary()}}
+}

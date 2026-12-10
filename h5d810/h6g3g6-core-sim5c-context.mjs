@@ -1,0 +1,4 @@
+const fail=m=>{throw Error(m)};
+export const NAV={right:'Tourne à droite.',left:'Tourne à gauche.'};
+export function context(c){if(c==null)return null;if(typeof c!=='object'||Array.isArray(c)||Object.keys(c).sort().join()!=='gear,nav,speed'||!(c.speed===null||Number.isFinite(c.speed)&&c.speed>=0&&c.speed<=100)||typeof c.gear!=='boolean'||!(c.nav===null||Object.hasOwn(NAV,c.nav)))fail('Contexte fictif invalide');return {speed:c.speed,gear:c.gear,nav:c.nav};}
+export function journal(j){if(!Array.isArray(j)||j.length>1000)fail('Journal fictif invalide');return j.map(x=>{if(!x||!Number.isSafeInteger(x.at)||x.at<0||x.at%1000!==0||!Number.isSafeInteger(x.version)||x.version<1||!['navigation','hydratation','cadence','braquet','confirmation'].includes(x.type)||typeof x.text!=='string'||x.text.length>100||!x.text||Object.keys(x).sort().join()!=='at,text,type,version')fail('Événement fictif invalide');return structuredClone(x)});}
