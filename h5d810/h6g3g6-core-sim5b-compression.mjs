@@ -1,0 +1,16 @@
+import {inspect} from './h6g3g6-core-sim5b-security.mjs';
+export const MAX_RAW=32*1024*1024, MAX_GZIP=34*1024*1024;
+const enc=new TextEncoder();
+const fail=m=>{throw Error(m)};
+export const available=()=>typeof CompressionStream==='function'&&typeof DecompressionStream==='function'&&!!globalThis.crypto?.subtle;
+export const digest=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+export const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+function bounded(b,limit){if(!(b instanceof Uint8Array)||!b.length||b.length>limit)fail('Fichier absent ou limite de taille dépassée');}
+async function transform(b,stream,limit){const reader=new Blob([b]).stream().pipeThrough(stream).getReader();let n=0;const chunks=[];try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>limit){await reader.cancel();fail('Limite de sortie dépassée')}chunks.push(value)}const out=new Uint8Array(n);let i=0;for(const c of chunks){out.set(c,i);i+=c.length}return out}finally{reader.releaseLock()}}
+export async function inspectBytes(b){bounded(b,MAX_RAW);let raw;try{raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(b)}catch{fail('UTF-8 invalide')}const d=await inspect(raw);return {data:d.data,raw}}
+// Generic gzip helpers are only called by validated archive operations or isolated tests.
+export async function gzipBytes(b){if(!available())fail('Compression native indisponible');bounded(b,MAX_RAW);return transform(b,new CompressionStream('gzip'),MAX_GZIP)}
+export async function gunzipBytes(b,limit=MAX_RAW){if(!available())fail('Décompression native indisponible');bounded(b,MAX_GZIP);if(!Number.isSafeInteger(limit)||limit<1||limit>MAX_RAW)fail('Limite invalide');if(b.length<18||b[0]!==31||b[1]!==139||b[2]!==8)fail('Format gzip invalide');return transform(b,new DecompressionStream('gzip'),limit)}
+export async function compressArchive(b){const t=performance.now();const {data}=await inspectBytes(b);const t1=performance.now(),gz=await gzipBytes(b),compressMs=performance.now()-t1;const t2=performance.now(),back=await gunzipBytes(gz),decompressMs=performance.now()-t2;if(!same(b,back))fail('Restitution non identique');await inspectBytes(back);const hash=await digest(b);return {bytes:gz,metrics:{originalBytes:b.length,compressedBytes:gz.length,savingPercent:100*(1-gz.length/b.length),compressMs,decompressMs,totalMs:performance.now()-t,sha256File:hash,roundTripIdentical:true,activities:data.activities.length,samples:data.samples.length}}}
+export async function decompressArchive(b,reference=null){const t=performance.now(),raw=await gunzipBytes(b),decompressMs=performance.now()-t;const {data}=await inspectBytes(raw);let match=null;if(reference!==null){await inspectBytes(reference);match=same(raw,reference);if(!match)fail('Original de référence différent : export refusé')}return {bytes:raw,metrics:{originalBytes:raw.length,compressedBytes:b.length,savingPercent:100*(1-b.length/raw.length),decompressMs,totalMs:performance.now()-t,sha256File:await digest(raw),referenceIdentical:match,activities:data.activities.length,samples:data.samples.length}}}
+export const utf8=s=>enc.encode(s);
