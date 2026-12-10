@@ -1,0 +1,12 @@
+import * as H from './h6g3g6-core-sim4e5-capacity.mjs';
+import {runTests as prior} from './h6g3g6-core-sim4e5-staged-tests.mjs';
+const ample=async()=>({usage:0,quota:20*1024**3,persisted:true});
+export async function runCapacityTests(progress=()=>{},out=[]){const test=async(name,fn)=>{const t=performance.now();let r;try{const x=await fn();if(!x)throw Error('Assertion non satisfaite');r={name,ok:true,...(typeof x==='object'?{metrics:x}:{})}}catch(e){r={name,ok:false,error:String(e.message)}}out.push({...r,durationMs:performance.now()-t});progress(out.length)};const reject=async f=>{try{await f();return false}catch{return true}};
+await test('SIM4E4 : paliers bornés et comptages multi-activités',async()=>H.expected(5000000).activities===278&&H.expected(5000000).samples===5000000&&H.expected(18001).activities===2&&await reject(()=>H.runCapacity(5000001,{estimate:ample})));
+await test('SIM4E4 : budget insuffisant ou inconnu refusé avant génération',async()=>!H.budget(100000,{quota:null,usage:null}).allowed&&!H.budget(100000,{quota:100,usage:0}).allowed&&await reject(()=>H.runCapacity(100000,{estimate:async()=>({usage:0,quota:100})})));
+await test('SIM4E4 : mesures fictives variables, bornées et reproductibles',async()=>{const a=H.synthetic('id',100,20,2),b=H.synthetic('id',100,20,2);return JSON.stringify(a)===JSON.stringify(b)&&a.every((r,i)=>r.at===(100+i)*1000&&r.heart>=105&&r.heart<=156&&r.cadence>=75&&r.cadence<=100&&r.mode==='simulation')&&new Set(a.map(r=>r.heart)).size>1});
+await test('SIM4E4 : parcours complet indépendant et réouverture',async()=>{const r=await H.runCapacity(1201,{allowSmall:true,estimate:ample});return r.ok&&r.result.counts.samples===1201&&r.result.counts.activities===3&&r.result.reopened&&r.cleanup.cleaned?r:false});
+await test('SIM4E4 : annulation génération et nettoyage',async()=>{const c=new AbortController();const r=await H.runCapacity(1201,{allowSmall:true,estimate:ample,signal:c.signal,progress:p=>{if(p.phase==='generation'&&p.done>=600)c.abort()}});return !r.ok&&r.cancelled&&r.result===null&&r.cleanup.cleaned});
+await test('SIM4E4 : annulation restauration et nettoyage',async()=>{const c=new AbortController();const r=await H.runCapacity(1201,{allowSmall:true,estimate:ample,signal:c.signal,progress:p=>{if(p.phase==='restauration'&&p.done>0)c.abort()}});return !r.ok&&r.cancelled&&r.result===null&&r.cleanup.cleaned});
+return out}
+export async function runTests(progress=()=>{}){return runCapacityTests(progress,await prior(progress))}
