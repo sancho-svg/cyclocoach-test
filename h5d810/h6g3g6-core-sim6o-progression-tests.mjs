@@ -1,0 +1,28 @@
+import {scenario,fixture,progression,SCENARIOS} from './h6g3g6-core-sim6o-progression.mjs';
+export function progressionTests(){const t=[],c=(n,v)=>t.push({name:'Progression : '+n,ok:!!v}),r=Object.fromEntries(SCENARIOS.map(s=>[s,scenario(s)])),a=r.stable;
+c('Hausse conditionnelle de 240 à 250 minutes',a.decision==='progression conditionnelle'&&a.plannedMinutes===250&&a.incrementMinutes===10);
+c('Hausse limitée à 5 % et 15 minutes',a.incrementMinutes<=a.referenceMinutes*.05&&r.long.incrementMinutes<=15);
+c('Sortie longue au-delà de 90 minutes selon historique',r.long.plannedLongestMinutes===125&&r.long.plannedMinutes===345);
+c('Allongement maximal de cinq minutes par séance',a.plannedLongestMinutes===85);
+c('Reprise après semaine à zéro',r.break.decision==='reprise progressive'&&r.break.plannedMinutes===60);
+c('Reprise non autorisée : repos',(()=>{const f=fixture('break');return progression(f.input,f.ledger,f.options,false).plannedMinutes===0})());
+c('Consolidation après une semaine de reprise',r.resume.decision==='consolidation de reprise'&&r.resume.plannedMinutes===60);
+c('Historique incomplet sans hausse',r.incomplete.incrementMinutes===0);
+c('Hausse de charge sans hausse de volume',r.rise.incrementMinutes===0);
+c('Ressenti élevé sans hausse',r.rpe.incrementMinutes===0);
+c('Ressenti absent sans hausse',r.unknownRpe.incrementMinutes===0);
+c('Séance manquée sans hausse',r.missed.incrementMinutes===0);
+c('Événement proche sans hausse',r.taper.incrementMinutes===0);
+c('Annulation sans rattrapage',r.cancel.incrementMinutes===0&&r.cancel.program.days[6].minutes===0);
+c('Fatigue moyenne sans hausse',r.fatigue.incrementMinutes===0&&r.fatigue.plannedMinutes<=165);
+c('Alerte prioritaire',r.alert.plannedMinutes===0);
+c('Aucune référence antérieure : pas de reprise',r.noHistory.plannedMinutes===0);
+c('Créneau unique : pas de hausse',r.oneDay.incrementMinutes===0);
+c('Semaine de récupération sans hausse',r.recovery.incrementMinutes===0);
+c('Sommes et phases exactes',Object.values(r).every(x=>x.plannedMinutes===x.program.days.reduce((a,d)=>a+d.minutes,0)&&x.program.days.every(d=>d.minutes===d.phases.reduce((a,p)=>a+p.minutes,0))));
+c('Jours indisponibles et espacement respectés',Object.values(r).every(x=>x.program.days.every((d,i)=>!d.minutes||d.available&&(!i||!x.program.days[i-1].minutes))));
+c('Aucune activation, aucune modification de grille',Object.values(r).every(x=>!x.activated&&!x.gridChangeAllowed&&!x.program.gridChangeAllowed));
+c('Pas de cible distance inventée pour la hausse',a.program.days.every(d=>d.distanceTargetKm===null&&d.gainCeilingMeters===null));
+c('Deux semaines stables après reprise : progression de 60 à 65 minutes',r.afterResume.plannedMinutes===65&&r.afterResume.incrementMinutes===5);
+c('Calcul déterministe et sans mutation',(()=>{const f=fixture(),before=JSON.stringify(f);return JSON.stringify(progression(f.input,f.ledger,f.options,f.returnConfirmed))===JSON.stringify(a)&&JSON.stringify(f)===before})());
+c('Décision datée et motivée',Object.values(r).every(x=>x.week==='2026-12-14'&&x.engine&&x.reason&&!x.causalEffectProven));return t}
