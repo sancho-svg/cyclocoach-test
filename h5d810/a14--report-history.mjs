@@ -1,0 +1,53 @@
+// A14: simulation only. Append-only historical report snapshots; no browser writes.
+const M='simulation',ENGINE='A13+A14/v1',MAX=64*1024*1024,MAX_RECORDS=500;
+const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true}),clone=structuredClone,fail=m=>{throw Error(m)};
+const exact=(x,k)=>x&&Object.getPrototypeOf(x)===Object.prototype&&Object.keys(x).sort().join()===k.slice().sort().join();
+const int=x=>Number.isSafeInteger(x)&&x>=0;
+function strict(x,depth=0){if(depth>64)fail('Profondeur excessive');if(x===null||typeof x==='string'||typeof x==='boolean'||typeof x==='number'&&Number.isFinite(x))return;if(Array.isArray(x)){if(Object.keys(x).length!==x.length)fail('Tableau non JSON');for(let i=0;i<x.length;i++){if(!Object.hasOwn(x,i))fail('Tableau troué');strict(x[i],depth+1)}return;}if(x&&Object.getPrototypeOf(x)===Object.prototype){for(const v of Object.values(x))strict(v,depth+1);return;}fail('Valeur non JSON');}
+const json=x=>{strict(x);return JSON.stringify(x)},same=(a,b)=>json(a)===json(b);
+const hash=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(json(x)))),v=>v.toString(16).padStart(2,'0')).join('');
+const digest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+const hr=x=>Number.isInteger(x)&&x>=35&&x<=220;
+function association(o,id,start,profile){if(!exact(o,['gridRecord','prescription']))fail('Associations explicites requises');const g=o.gridRecord,p=o.prescription;
+ if(g!==null&&(!exact(g,['mode','sessionId','version','startMs','confirmed','targets'])||g.mode!==M||g.sessionId!==id||g.startMs!==start||g.confirmed!==true||typeof g.version!=='string'||!g.version.trim()||g.version.length>120||!Array.isArray(g.targets)||g.targets.length!==7||g.targets.some(t=>!Array.isArray(t)||t.length!==4||t.some((x,i)=>!Number.isInteger(x)||x<1||x>200||i>0&&x<t[i-1]))))fail('Grille historique incohérente');
+ if(p!==null&&(!exact(p,['mode','id','startMs','profileVersion','confirmed','type','plannedSeconds','phases'])||p.mode!==M||p.id!==id||p.startMs!==start||!profile||p.profileVersion!==profile.version||p.confirmed!==true||!['endurance','récupération','cadence'].includes(p.type)||!Number.isInteger(p.plannedSeconds)||p.plannedSeconds<1||p.plannedSeconds>86400||!Array.isArray(p.phases)||!p.phases.length||p.phases.length>100||p.phases.some(x=>!exact(x,['seconds','hr'])||!Number.isInteger(x.seconds)||x.seconds<=0||!Array.isArray(x.hr)||x.hr.length!==2||!x.hr.every(hr)||x.hr[0]>x.hr[1])||p.phases.reduce((s,x)=>s+x.seconds,0)!==p.plannedSeconds))fail('Prescription historique incohérente');
+}
+const MAGIC=enc.encode('CCAS1401'),HEADER=36;
+async function key(pass,salt){if(typeof pass!=='string'||pass.length<16||pass.length>1024)fail('Phrase secrète de 16 à 1024 caractères requise');const raw=enc.encode(pass);try{return await crypto.subtle.deriveKey({name:'PBKDF2',salt,hash:'SHA-256',iterations:600000},await crypto.subtle.importKey('raw',raw,'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}finally{raw.fill(0)}}
+export function createReportHistory({mode,unified,report,profileEngine,titles,fitStart}={}){
+ if(mode!==M||typeof unified?.validate!=='function'||typeof unified?.advance!=='function'||typeof report?.generate!=='function'||typeof profileEngine?.profileAt!=='function'||typeof fitStart!=='function'||!Array.isArray(titles)||titles.length!==12)fail('Moteurs de simulation requis');
+ const names=clone(titles),empty=()=>({schema:1,mode:M,revision:0,base:unified.empty(),records:[]});
+ function startOf(base,id){const e=base.registry.events.find(x=>x.kind==='local'&&x.doc.id===id||x.kind==='fit'&&x.id===id);if(!e)fail('Original absent');if(e.kind==='local')return e.doc.createdAt;const bytes=new Uint8Array(e.bytes.length/2);for(let i=0;i<bytes.length;i++)bytes[i]=parseInt(e.bytes.slice(2*i,2*i+2),16);return fitStart(bytes.buffer);}
+ async function validate(s){if(!exact(s,['schema','mode','revision','base','records'])||s.schema!==1||s.mode!==M||!int(s.revision)||!Array.isArray(s.records)||s.records.length>MAX_RECORDS||enc.encode(json(s)).length>MAX)fail('Registre historique incompatible ou trop volumineux');await unified.validate(s.base);
+  if(s.revision!==s.base.revision+s.records.length)fail('Révision historique incohérente');
+  const versions=new Map(),prefixes=new Map();let previous=null,lastRevision=-1;
+  for(const [i,e] of s.records.entries()){
+   if(!exact(e,['body','digest'])||!digest(e.digest)||await hash(e.body)!==e.digest)fail('Empreinte de rapport invalide');const b=e.body;
+   if(!exact(b,['sequence','previous','engine','id','version','reason','startMs','sourceRevision','sourceDigest','registryLength','registryDigest','profileDocument','associations','report'])||b.sequence!==i+1||b.previous!==previous||b.engine!==ENGINE||typeof b.id!=='string'||!b.id||b.version!==(versions.get(b.id)??0)+1||typeof b.reason!=='string'||!b.reason.trim()||b.reason.length>300||!int(b.sourceRevision)||b.sourceRevision<lastRevision||b.sourceRevision>s.base.revision||!digest(b.sourceDigest)||!int(b.registryLength)||b.registryLength>s.base.registry.events.length||!digest(b.registryDigest))fail('Historique de rapport incohérent');
+   if(!prefixes.has(b.registryLength))prefixes.set(b.registryLength,await hash(s.base.registry.events.slice(0,b.registryLength)));
+   if(prefixes.get(b.registryLength)!==b.registryDigest)fail('Sources historiques modifiées');
+   if(b.sourceRevision===s.base.revision&&await hash(s.base)!==b.sourceDigest)fail('Document source modifié');
+   const r=b.report, start=b.startMs;
+   if(r?.id!==b.id||r.mode!==M||r.revision!==b.sourceRevision||r.source?.representative!==b.id||r.activated!==false||r.coachEligible!==false||r.gridChangeAllowed!==false||!int(start)||start!==startOf(s.base,b.id)||!Array.isArray(r.sections)||r.sections.length!==12||r.sections.some((x,j)=>x.number!==j+1||x.title!==names[j])||r.sections[1].score!==null)fail('Rapport incompatible');
+   const day=new Date(start).toISOString().slice(0,10),p=profileEngine.profileAt(b.profileDocument,day);if(!same(b.profileDocument.events,s.base.common.payload.profile.events.slice(0,b.profileDocument.events.length)))fail('Historique profil modifié');if(r.profileDate!==day||r.profileRevision!==b.profileDocument.revision||!same(r.profileSnapshot,p))fail('Profil historique incohérent');
+   association(b.associations,b.id,start,p);if(r.sections[2].gridVersion!==(b.associations.gridRecord?.version??null))fail('Grille et rapport divergents');
+   const ids=new Set(s.base.registry.events.slice(0,b.registryLength).filter(x=>['fit','local'].includes(x.kind)).map(x=>x.kind==='fit'?x.id:x.doc.id));if(!Array.isArray(r.source.originalIds)||!r.source.originalIds.includes(b.id)||r.source.originalIds.some(id=>!ids.has(id)))fail('Original historique absent');
+   versions.set(b.id,b.version);previous=e.digest;lastRevision=b.sourceRevision;
+  }return true;
+ }
+ async function adopt(base){const s={...empty(),base:clone(base),revision:base.revision};await validate(s);return s;}
+ const check=(s,expected)=>{if(expected!==s.revision||!int(expected)||!int(expected+1))fail('Révision périmée');};
+ async function advance(state,expected,action){const s=clone(state);await validate(s);check(s,expected);const r=await unified.advance(s.base,s.base.revision,clone(action));if(r.status==='duplicate')return {status:r.status,state:s};const next={...s,revision:s.revision+1,base:r.document};await validate(next);return {status:r.status,state:next};}
+ async function capture(state,expected,id,{gridRecord=null,prescription=null,reason,confirmed}={}){const s=clone(state),o=clone({gridRecord,prescription});await validate(s);check(s,expected);if(confirmed!==true||typeof reason!=='string'||!reason.trim()||reason.length>300)fail('Confirmation et motif requis');
+  const r=await report.generate(s.base,id,o),start=startOf(s.base,id);association(o,id,start,r.profileSnapshot);
+  const sourceDigest=await hash(s.base),last=s.records.filter(x=>x.body.id===id).at(-1);
+  if(last&&last.body.sourceDigest===sourceDigest&&same(last.body.associations,o))return {status:'duplicate',state:s,record:clone(last)};
+  const b={sequence:s.records.length+1,previous:s.records.at(-1)?.digest??null,engine:ENGINE,id,version:(last?.body.version??0)+1,reason:reason.trim(),startMs:start,sourceRevision:s.base.revision,sourceDigest,registryLength:s.base.registry.events.length,registryDigest:await hash(s.base.registry.events),profileDocument:clone(s.base.common.payload.profile),associations:o,report:r};const record={body:b,digest:await hash(b)},next={...s,revision:s.revision+1,records:[...s.records,record]};await validate(next);return {status:'added',state:next,record:clone(record)};
+ }
+ async function get(state,id,version){const s=clone(state);await validate(s);const records=s.records.filter(x=>x.body.id===id),r=version===undefined?records.at(-1):records.find(x=>x.body.version===version);if(!r)fail('Rapport historique absent');return clone(r);}
+ async function list(state){const s=clone(state);await validate(s);const p=await unified.validate(s.base);return s.records.map(({body:b,digest})=>({id:b.id,version:b.version,digest,sourceRevision:b.sourceRevision,reason:b.reason,groupStillCurrent:p.groups.some(g=>g.representative===b.id&&same(g.originalIds,b.report.source.originalIds)),sourceRevisionCurrent:b.sourceRevision===s.base.revision}));}
+ async function seal(state,pass,confirm){if(pass!==confirm)fail('Confirmation différente');const s=clone(state);await validate(s);const raw=enc.encode(json(s)),head=new Uint8Array(HEADER);head.set(MAGIC);head.set(crypto.getRandomValues(new Uint8Array(28)),8);try{const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:head.slice(24),additionalData:head},await key(pass,head.slice(8,24)),raw);const b=new Blob([head,cipher]);if(!same(await decode(b,pass),s))fail('Relecture non conforme');return b;}finally{raw.fill(0)}}
+ async function decode(b,pass){if(!(b instanceof Blob)||b.size<HEADER+17||b.size>MAX+HEADER+16)fail('Taille invalide');const a=new Uint8Array(await b.arrayBuffer()),h=a.slice(0,HEADER);if(!MAGIC.every((v,i)=>h[i]===v))fail('Format incompatible');let raw;try{raw=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:h.slice(24),additionalData:h},await key(pass,h.slice(8,24)),a.slice(HEADER)))}catch{fail('Authentification refusée')}try{const s=JSON.parse(dec.decode(raw));await validate(s);return s}finally{raw.fill(0)}}
+ async function restore(current,blob,pass,confirmed){const c=clone(current);await validate(c);if(confirmed!==true||!same(c,empty()))fail('Destination occupée ou confirmation absente');return decode(blob,pass);}
+ return Object.freeze({empty,adopt,validate,advance,capture,get,list,seal,decode,restore});
+}
