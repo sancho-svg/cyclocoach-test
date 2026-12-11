@@ -1,0 +1,34 @@
+import {learning} from './h6g3g6-core-sim6p-learning.mjs';
+import {verticalRate} from './h6g3g6-core-sim6p-performance.mjs';
+const round=x=>Math.round(x*100)/100;
+function g(c,v,n=60,grade=5,heart=135){const vam=grade>0?round(verticalRate(v,grade)):null;return {gradeBand:grade,heartBand:heart,cadenceBand:c,seconds:n,meanSpeed:v,meanHeart:heart+1,estimatedVAM:vam,vamPerHeart:vam===null?null:round(vam/(heart+1)),speedPerHeart:round(v/(heart+1))}}
+const session=(i,groups)=>({id:'s'+i,createdAt:i*1000,performance:{groups}});
+const fixture=()=>Array.from({length:6},(_,i)=>session(i,[g(90,i<3?18:19),g(95,i<3?19:20)]));
+const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+export function learningTests(){const tests=[],check=(name,fn)=>{try{tests.push({name:'Apprentissage : '+name,ok:!!fn()})}catch(e){tests.push({name:'Apprentissage : '+name,ok:false,error:String(e)})}},reject=fn=>{try{fn();return false}catch{return true}};
+check('Historique vide',()=>{const r=learning([]);return !r.windowsComparable&&!r.rows.length&&!r.gridChangeAllowed});
+check('Deux séances ne suffisent pas',()=>{const r=learning(fixture().slice(0,2));return !r.windowsComparable&&r.rows.every(x=>!x.eligible&&x.deltaPercent===null)&&r.pairs.every(x=>x.candidateBand===null)});
+check('Tri chronologique déterministe',()=>eq(learning(fixture()),learning(fixture().reverse())));
+check('Identifiant dupliqué refusé',()=>reject(()=>learning([fixture()[0],fixture()[0]])));
+check('Date non valide refusée',()=>reject(()=>learning([{...fixture()[0],createdAt:null}])));
+check('Fenêtres de trois séances disjointes',()=>{const r=learning(fixture());return r.windowsComparable&&eq(r.oldSessions,[0,1000,2000])&&eq(r.recentSessions,[3000,4000,5000])});
+check('Dates identiques à la frontière : aucune tendance',()=>{let a=fixture();a[3].createdAt=a[2].createdAt;return !learning(a).windowsComparable});
+check('Six dernières séances uniquement pour la comparaison',()=>{const r=learning([session(-0,[g(90,5)]),...fixture().map(s=>({...s,id:s.id+'x',createdAt:s.createdAt+1000}))]);return r.rows[0].points.length===7&&r.oldSessions[0]===1000&&r.rows[0].oldMean===898.88});
+check('Hausse VAM descriptive',()=>{const r=learning(fixture()).rows[0];return r.eligible&&r.trend==='hausse descriptive'&&Math.abs(r.deltaPercent-5.56)<.02});
+check('Baisse VAM descriptive',()=>learning(fixture().map((s,i)=>session(i,[g(90,i<3?19:18)]))).rows[0].trend==='baisse descriptive');
+check('Écart limité',()=>learning(fixture().map((s,i)=>session(i,[g(90,i<3?18:18.1)]))).rows[0].trend==='écart limité');
+check('Pondération identique des séances',()=>{const r=learning([10,20,30,20,20,20].map((v,i)=>session(i,[g(90,v,i===0?3000:30,0)]))).rows[0];return r.oldMean===20&&r.recentMean===20&&r.deltaPercent===0});
+check('Lacune visible, pas de remplacement par zéro',()=>{let a=fixture();a[2].performance.groups.shift();const r=learning(a).rows[0];return r.points[2].value===null&&!r.eligible&&r.oldValid===2});
+check('29 secondes insuffisantes',()=>{let a=fixture();a[4].performance.groups[0].seconds=29;const r=learning(a).rows[0];return r.points[4].seconds===29&&r.points[4].value===null&&!r.eligible});
+check('Pas de rapprochement entre pentes différentes',()=>{let a=fixture();a[5].performance.groups[0]=g(90,19,60,5.5);return !learning(a).rows.find(x=>x.gradeBand===5&&x.cadenceBand===90).eligible});
+check('Pas de rapprochement entre FC différentes',()=>{let a=fixture();a[5].performance.groups[0]=g(90,19,60,5,140);return !learning(a).rows.find(x=>x.heartBand===135&&x.cadenceBand===90).eligible});
+check('Plat : vitesse seule et ratio disponible',()=>{const r=learning(fixture().map((s,i)=>session(i,[g(90,24,60,0)]))).rows[0];return r.metric==='Vitesse (km/h)'&&r.points[0].value===24&&r.points[0].ratio===0.18});
+check('Six comparaisons concordantes : plage à tester',()=>{const p=learning(fixture()).pairs[0];return p.pairedOld===3&&p.pairedRecent===3&&p.candidateBand===95&&p.confidence==='concordance descriptive répétée'});
+check('Sens inverse : plage basse à tester',()=>learning(fixture().map((s,i)=>session(i,[g(90,20),g(95,18)]))).pairs[0].candidateBand===90);
+check('Désaccord même sur une séance : aucun candidat',()=>{let a=fixture();a[5].performance.groups[1]=g(95,17);return learning(a).pairs[0].candidateBand===null});
+check('Égalité ou faible écart : aucun candidat',()=>{let a=fixture();a[5].performance.groups[1]=g(95,19);return learning(a).pairs[0].candidateBand===null});
+check('Paire incomplète : aucun candidat',()=>{let a=fixture();a[5].performance.groups.pop();const p=learning(a).pairs[0];return p.pairedSessions===5&&p.candidateBand===null&&p.deltaPercent===null});
+check('Groupe dupliqué refusé',()=>{let a=fixture();a[0].performance.groups.push(a[0].performance.groups[0]);return reject(()=>learning(a))});
+check('Protection de la grille même en cas de concordance',()=>{const r=learning(fixture());return r.gridChangeAllowed===false&&r.pairs[0].action.includes('sans changement')});
+check('Lecture pure sans mutation des séances',()=>{let a=fixture().reverse(),b=structuredClone(a);learning(a);return eq(a,b)});
+return tests}
