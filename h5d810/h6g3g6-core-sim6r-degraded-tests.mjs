@@ -1,0 +1,41 @@
+import {gate,scenario,SCENARIOS,DEFAULT} from './h6g3g6-core-sim6r-degraded.mjs';
+import {input} from './h6g3g6-core-sim6r-input.mjs';
+import * as S from './h6g3g6-core-sim6r-store.mjs';
+import * as C from './h6g3g6-core-sim6r-session.mjs';
+import {plan} from './h6g3g6-core-sim6r-bridge.mjs';
+const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);const reject=f=>{try{f();return false}catch{return true}};
+export function degradedTests(){const tests=[],c=(n,v)=>tests.push({name:'Mode dégradé : '+n,ok:!!v}),r=k=>scenario(k).rows;
+ c('Démarrage sans correction avant validation',!r('normal')[0].functions.cadenceCorrection);
+ c('Deux paquets distincts ouvrent les fonctions',r('normal')[1].functions.cadenceCorrection&&r('normal')[1].functions.navigation);
+ c('Perte Wahoo suspend immédiatement les corrections',!r('cadence')[2].functions.cadenceCorrection&&!r('cadence')[2].functions.gearCorrection&&r('cadence')[2].data.cadence===null);
+ c('Perte Wahoo préserve FC navigation hydratation',r('cadence')[2].functions.heartAnalysis&&r('cadence')[2].functions.navigation&&r('cadence')[2].functions.hydration);
+ c('Retour Wahoo sans paquet reste suspendu',r('cadence')[4].status.cadence==='waiting'&&!r('cadence')[4].functions.cadenceCorrection);
+ c('Premier paquet Wahoo ne suffit pas',r('cadence')[5].status.cadence==='confirmation'&&!r('cadence')[5].functions.cadenceCorrection);
+ c('Second paquet Wahoo rétablit la correction',r('cadence')[6].functions.cadenceCorrection);
+ c('Perte Polar retire FC sans supprimer cadence',r('heart')[2].data.heart===null&&!r('heart')[2].functions.heartAnalysis&&r('heart')[2].functions.cadenceCorrection);
+ c('Polar revient après deux paquets',!r('heart')[5].functions.heartAnalysis&&r('heart')[6].functions.heartAnalysis);
+ c('Perte GPS suspend navigation et pente',!r('gps')[2].functions.navigation&&!r('gps')[2].functions.gradeTargets&&!r('gps')[2].functions.cadenceCorrection);
+ c('Perte GPS préserve données capteurs',r('gps')[2].data.cadence===90&&r('gps')[2].data.heart===136&&r('gps')[2].functions.record);
+ c('Retour GPS doit être confirmé',!r('gps')[5].functions.navigation&&r('gps')[6].functions.navigation);
+ c('Pente inconnue ne devient pas zéro',r('grade')[2].data.grade===null&&!r('grade')[2].functions.gradeTargets);
+ c('Pente inconnue préserve navigation fiable',r('grade')[2].functions.navigation&&!r('grade')[2].functions.cadenceCorrection);
+ c('Hors connexion carte locale disponible',r('network')[2].functions.navigation&&r('network')[2].functions.localReroute&&!r('network')[2].functions.onlineServices);
+ c('Carte absente interdit recalcul et navigation',!r('map')[2].functions.navigation&&!r('map')[2].functions.localReroute&&r('map')[2].functions.record);
+ c('Position incertaine bloque navigation',!r('route')[2].functions.navigation&&!r('route')[2].functions.localReroute);
+ c('Batterie faible préserve fonctions essentielles',r('battery')[2].functions.record&&r('battery')[2].functions.navigation&&r('battery')[2].functions.hydration&&!r('battery')[2].functions.optionalDisplay&&!r('battery')[2].functions.onlineServices);
+ c('Batterie critique demande sauvegarde sans la prétendre acquise',r('battery')[5].checkpointRequested&&!r('battery')[5].checkpointConfirmed&&!r('battery')[5].functions.record);
+ c('Interruption arrête collecte et annonces',!r('interrupt')[2].functions.record&&!r('interrupt')[2].functions.hydration&&!r('interrupt')[2].functions.navigation);
+ c('Reprise exige nouvelles mesures',!r('interrupt')[4].functions.cadenceCorrection&&r('interrupt')[5].functions.cadenceCorrection&&r('interrupt')[4].epoch===2);
+ c('Stockage indisponible ne promet aucune sauvegarde',!r('storage')[2].checkpointRequested&&!r('storage')[2].checkpointConfirmed&&!r('storage')[2].functions.record);
+ c('Pertes multiples conservent hydratation et collecte partielle',r('multiple')[2].functions.hydration&&r('multiple')[2].functions.record&&Object.values(r('multiple')[2].data).every(x=>x===null));
+ c('Paquet périmé retire cadence',r('stale')[5].status.cadence==='expired'&&r('stale')[5].data.cadence===null);
+ c('Cadence zéro reste une mesure réelle sans correction',r('zero')[2].data.cadence===0&&!r('zero')[2].functions.cadenceCorrection);
+ const a=input(),g=gate();a.start(0);const link=a.connect('cadence',0);a.receive(link,{mode:'simulation',at:0,value:90},0);g.step(a.sample(0),DEFAULT);c('Même paquet ne confirme pas deux fois',g.step(a.sample(1000),DEFAULT).status.cadence==='confirmation');
+ c('Contexte incohérent refusé',reject(()=>g.step(a.sample(2000),{...DEFAULT,battery:101})));
+ c('Reprise non demandée refusée',reject(()=>gate().resume()));
+ const b=input(),q=gate();b.start(0);q.step(b.sample(0),{...DEFAULT,interrupted:true});q.resume();c('Ancienne génération après reprise refusée',reject(()=>q.step(b.sample(1000),DEFAULT))); 
+ c('Tous les scénarios reproductibles sans activation',Object.keys(SCENARIOS).every(k=>eq(scenario(k),scenario(k))&&r(k).every(x=>!x.activated)));
+ return tests;}
+// Exercise the inherited real IndexedDB transactional session API in an isolated test database.
+export async function degradedIntegrated(check){const name=S.DB+'.test.stream.trace.degraded.'+S.uid();let db;const a=input();let links;const setup=t=>{a.start(t);links=['cadence','heart','gps'].map(k=>a.connect(k,t));};const frame=t=>{[90,136,{grade:5,speed:18,quality:'good'}].forEach((value,i)=>a.receive(links[i],{mode:'simulation',at:t,value},t));return a.sample(t)};try{db=await S.open(name);let x=await C.command(db,0,'start',{wall:1000,planInput:plan()});setup(0);const f=[frame(0),frame(1000)];x=await C.command(db,x.meta.revision,'sample',{wall:2000,n:2,frames:f});const id=x.activity.id;const before=x.meta.revision;db.close();db=await S.open(name);let saved=await C.read(db);check('Mode dégradé : fermeture et point de reprise conservés',saved.activity.id===id&&saved.activity.count===2&&saved.meta.revision===before);
+ x=await C.command(db,before,'recover',{wall:5000});check('Mode dégradé : interruption constatée sans mesures inventées',x.activity.phase==='interrupted'&&x.activity.count===2);x=await C.command(db,x.meta.revision,'resume',{wall:6000});a.suspend(5000);setup(5000);x=await C.command(db,x.meta.revision,'sample',{wall:7000,n:2,frames:[frame(5000),frame(6000)]});check('Mode dégradé : reprise nouvelle génération sans rattrapage',x.activity.count===4&&x.activity.inputEpoch===2);x=await C.command(db,x.meta.revision,'finish',{wall:8000});check('Mode dégradé : activité archivée avec rupture',x.activity.count===4&&x.activity.gaps.length===1&&x.activity.status==='archived');return {samples:4,gaps:1,checkpointRestored:true};}finally{db?.close();await S.drop(name);}}
