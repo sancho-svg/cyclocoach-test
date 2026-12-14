@@ -1,0 +1,7 @@
+import {createJournal} from './prototype/prescription.mjs';
+import {createAssociationCatalog} from './association.mjs';
+import {createLinkRegistry} from './registry.mjs';
+export const base=1760000000000, duration=1200000;
+export async function session(n='one',{start=base,kind='road',closed=true,revise=false,paused=false}={}){const context={mode:'simulation',sessionId:'fixture-session-'+n,prescriptionId:'fixture-plan-'+n,route:{id:'fixture-route',sha256:'a'.repeat(64),direction:'forward'},profileVersion:'fixture-profile'};const plan={route:context.route,profileVersion:context.profileVersion,phases:[{id:'fixture-warm',seconds:600,cadence:[89,91]},{id:'fixture-work',seconds:600,cadence:[93,96]}]};const j=await createJournal(context);let at=start,seq=0;async function send(type,payload={},delta=0){await j.append({seq:++seq,at:at+=delta,type,payload},j.head)}await send('START',{plan,voluntary:true});await send('ROLL',{seconds:600},600000);if(revise)await send('REVISE',{version:2,reason:'Essai',plan});if(paused){await send('PAUSE');await send('RESUME',{confirmed:true},180000)}await send('ROLL',{seconds:600},600000);if(closed)await send('STOP');return {archive:j.export(),trustedHead:j.head,kind}}
+export function file(n='one',{start=base,end=base+duration,kind='road',bytes=[1,2,3]}={}){return {id:'fixture-fit-'+n,bytes:new Uint8Array(bytes),metadata:{kind,start,end,source:'fixture-metadata'}}}
+export const cat=async(s,f)=>createAssociationCatalog({mode:'simulation',sessions:s??[await session()],files:f??[file()]});

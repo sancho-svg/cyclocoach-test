@@ -1,0 +1,12 @@
+// FIT reader: standard records, little/big endian, compressed timestamps.
+export function readFIT(buffer){
+ const v=new DataView(buffer), n=v.byteLength,h=v.getUint8(0),end=h+v.getUint32(4,true);
+ if(h<12||end>n||String.fromCharCode(...new Uint8Array(buffer,8,4))!=='.FIT')throw Error('FIT invalide ou tronqué');
+ let p=h,last=null;const defs={},messages=[];const sizes={0:1,1:1,2:1,3:2,4:2,5:4,6:4,7:1,8:4,9:8,10:1,11:2,12:4,13:1,14:8,15:8,16:8};
+ function need(k){if(p+k>end)throw Error('Message FIT tronqué');}
+ function value(f,le){need(f.size);const t=f.type&31,s=sizes[t];let x=null;if(t===7){const bytes=new Uint8Array(buffer,p,f.size);const end=bytes.indexOf(0);x=new TextDecoder().decode(end<0?bytes:bytes.subarray(0,end));}else if(s&&f.size===s){const getters={0:'getUint8',1:'getInt8',2:'getUint8',3:'getInt16',4:'getUint16',5:'getInt32',6:'getUint32',8:'getFloat32',9:'getFloat64',10:'getUint8',11:'getUint16',12:'getUint32',13:'getUint8'};if(getters[t]){x=v[getters[t]](p,le);const invalid={0:255,1:127,2:255,3:32767,4:65535,5:2147483647,6:4294967295,10:0,11:0,12:0,13:255};if(x===invalid[t]||!Number.isFinite(x))x=null;}}p+=f.size;return x;}
+ while(p<end){const b=v.getUint8(p++),compressed=!!(b&128),id=compressed?(b>>5)&3:b&15;if(!compressed&&(b&64)){need(5);p++;const le=v.getUint8(p++)===0,g=v.getUint16(p,le);p+=2;const count=v.getUint8(p++),fields=[];for(let i=0;i<count;i++){need(3);fields.push({num:v.getUint8(p++),size:v.getUint8(p++),type:v.getUint8(p++)});}let dev=0;if(b&32){need(1);const c=v.getUint8(p++);for(let i=0;i<c;i++){need(3);p++;dev+=v.getUint8(p++);p++;}}defs[id]={le,g,fields,dev};continue;}
+ const d=defs[id];if(!d)throw Error('Définition FIT absente');const f={};if(compressed){if(last===null)throw Error('Horodatage compressé sans référence');let t=(last&~31)+(b&31);if(t<last)t+=32;f[253]=t;last=t;}for(const field of d.fields){if(compressed&&field.num===253)continue;f[field.num]=value(field,d.le);}need(d.dev);p+=d.dev;if(f[253]!=null)last=f[253];messages.push({global:d.g,fields:f});}
+ return messages;
+}
+export function records(messages){return messages.filter(m=>m.global===20).map(({fields:f})=>({time:f[253]??null,lat:f[0]==null?null:f[0]*180/2147483648,lon:f[1]==null?null:f[1]*180/2147483648,alt:(f[78]??f[2])==null?null:(f[78]??f[2])/5-500,hr:f[3]??null,cadence:f[4]??null,distance:f[5]==null?null:f[5]/100,speed:(f[73]??f[6])==null?null:(f[73]??f[6])*0.0036}));}
