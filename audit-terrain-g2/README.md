@@ -1,0 +1,3 @@
+# Analyse G2 après sortie — candidat indépendant
+
+Le module `audit.mjs` analyse exclusivement le diagnostic G2 exporté. Il conserve les périodes manquantes, sépare validité BLE et liaison, et ne confond pas absence de cadence avec zéro. La fonction de comparaison ne reçoit que les métadonnées issues du décodeur R5 avec CRC vérifié. Aucun appariement temporel, aucune preuve ANT+, aucune distance GPS G2, aucune attribution de phase FIT, aucun apprentissage. Contrôles sur fixtures issues de UnifiedRows : 27/27. Aucun diagnostic réel G2 reçu à ce stade. Ne pas publier de données utilisateur dans GitHub. Pas d'interface ni de nouvelle manipulation téléphone.
