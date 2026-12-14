@@ -1,0 +1,4 @@
+CycloCoach AI - R3D11
+Controlled GitHub Pages republication - 2026-12-14
+Original application commit: c9755c20cb46c8e45352dd8948a399b403687f3e
+This marker does not change application code or configuration.
