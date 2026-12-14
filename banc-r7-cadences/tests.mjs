@@ -1,0 +1,26 @@
+import {inspectRepeatability,describeRepeatability} from './repeatability.mjs';
+import {qualifiedFixture} from '../banc-r4p18/historique/a22v3--a09--qualified-fixtures.mjs';
+const START=1165399200,DAY=86400;
+const fit=(day=0,opts={})=>new Uint8Array(qualifiedFixture({start:START+day*DAY,elapsed:240,edit:p=>({...p,cad:p.i<120?89:92}),...opts}));
+const fake=(day=0,{mode='strict',heart=130,slope='5–6 %',seconds=90,hrSeconds=seconds,shift=0,delta=2}={})=>({preview:{crcVerified:true,sha256:(day+1).toString(16).padStart(64,'0'),startMs:1800000000000+day*86400000+shift,endMs:1800000240000+day*86400000+shift,kind:'road'},cadences:{crcVerified:true,eligible:true,mode,strictTimerVerified:mode==='strict',summary:{groups:[{slope,cadence:'85–89',sampleSufficientForDisplay:true,blocks:4,seconds,heartSeconds:hrSeconds,heart:130,speedKmh:20,vam:1000},{slope,cadence:'90–94',sampleSufficientForDisplay:true,blocks:4,seconds,heartSeconds:hrSeconds,heart,speedKmh:20+delta,vam:1100}]}}});
+export async function runTests(){const checks=[];const check=async(name,f)=>{try{checks.push({name,ok:(await f())===true})}catch(e){checks.push({name,ok:false,error:String(e)})}};const rejects=async f=>{try{await f();return false}catch{return true}};
+ await check('Trois FIT binaires distincts : groupe descriptif',async()=>{const r=await inspectRepeatability([fit(2),fit(0),fit(1)]);return r.candidates.length===1&&r.candidates[0].distinctUtcDays===3&&r.candidates[0].sufficientForDescriptiveDisplay});
+ await check('Deux dates : aucune différence publiée',async()=>{let r=await inspectRepeatability([fit(0),fit(1)]);return r.candidates[0].speedDeltaKmh===null&&!r.candidates[0].sufficientForDescriptiveDisplay});
+ await check('FIT identique refusé',()=>rejects(()=>inspectRepeatability([fit(),fit()])));
+ await check('FIT temporellement superposés refusés',()=>rejects(()=>inspectRepeatability([fit(),fit(0,{variant:1})])));
+ await check('CRC altéré refusé',()=>{let x=fit();x[x.length-3]^=1;return rejects(()=>inspectRepeatability([x]))});
+ await check('Home-trainer exclu',async()=>{let r=await inspectRepeatability([fit(0,{sub:6})]);return r.excluded.nonRoad===1&&!r.candidates.length});
+ await check('Chronomètre non qualifié exclu',async()=>{let r=await inspectRepeatability([fit(0,{events:false})]);return r.excluded.declaredOnly===1&&!r.candidates.length});
+ await check('FC absente : pas de comparaison',async()=>{let r=await inspectRepeatability([fit(0,{edit:p=>({...p,hr:null,cad:p.i<120?89:92})})]);return r.excluded.noPair===1&&!r.candidates.length});
+ await check('Écart FC supérieur à 5 bpm : exclusion',()=>!describeRepeatability([fake(0,{heart:136})]).candidates.length);
+ await check('Couverture FC partielle : exclusion',()=>!describeRepeatability([fake(0,{hrSeconds:89})]).candidates.length);
+ await check('Moins de 60 secondes : exclusion',()=>!describeRepeatability([fake(0,{seconds:59})]).candidates.length);
+ await check('Écart FC de 5 bpm admis descriptivement',()=>describeRepeatability([fake(0,{heart:135})]).candidates.length===1);
+ await check('Médiane par date, signe haute moins basse',()=>{let r=describeRepeatability([fake(0,{delta:2}),fake(1,{delta:-1}),fake(2,{delta:4})]).candidates[0];return r.speedDeltaKmh.median===2&&r.speedDeltaKmh.positive===2&&r.speedDeltaKmh.negative===1});
+ await check('Modes strict et provisoire non fusionnés',()=>{let r=describeRepeatability([fake(0),fake(1),fake(2,{mode:'provisional-interior'})]);return r.candidates.length===2&&r.candidates.every(x=>!x.sufficientForDescriptiveDisplay)});
+ await check('Deux sorties le même jour ne valent pas deux dates',()=>{let a=fake(0),b=fake(0,{shift:3600000}),c=fake(1);b.preview.sha256='f'.repeat(64);let r=describeRepeatability([a,b,c]).candidates[0];return r.rides===3&&r.distinctUtcDays===2&&!r.sufficientForDescriptiveDisplay});
+ await check('Sur le plat, aucune VAM affichée',()=>describeRepeatability([fake(0,{slope:'0 %'}),fake(1,{slope:'0 %'}),fake(2,{slope:'0 %'})]).candidates[0].vamDelta===null);
+ await check('Pas de changement automatique de grille',()=>{let r=describeRepeatability([fake(0),fake(1),fake(2)]);return r.optimalCadence===null&&!r.gridChangeAuthorized&&!r.learningEligible&&!r.progressionProven&&!r.persisted});
+ await check('Annulation et lot vide refusés',async()=>await rejects(()=>inspectRepeatability([fit()],{active:()=>false}))&&await rejects(()=>inspectRepeatability([])));
+ await check('Fichier original inchangé',async()=>{let a=fit(),b=a.slice();await inspectRepeatability([a]);return a.every((v,i)=>v===b[i])});
+ return {checks,passed:checks.filter(x=>x.ok).length,total:checks.length};}
