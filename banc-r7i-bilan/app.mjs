@@ -1,0 +1,18 @@
+import {runTests} from './tests.mjs';
+import {inspectFiles as inspectSelection} from './engine.mjs';
+import {diagnostic,lines} from './report.mjs';
+const $=id=>document.getElementById(id);let cache=null,simulation=null,preview=null,running=false,invalidated=false;
+const ready=()=>cache?.ok===true&&cache.passed===32&&cache.total===32;
+const safe=()=>ready()&&!navigator.onLine&&!document.hidden&&!invalidated;
+function buttons(){const ok=ready()&&!navigator.onLine&&!document.hidden;$('network').textContent=navigator.onLine?'Internet actif — couper avant essai':'Hors connexion';$('run').disabled=running||!ok;$('files').disabled=running||!ok||simulation?.passed!==108;$('analyze').disabled=$('files').disabled||!$('files').files.length;$('cancel').disabled=!running&&!$('files').files.length&&!preview;$('export').disabled=running||!simulation||!ok;$('reload').disabled=running;}
+function clear(){preview=null;$('result').textContent='';$('files').value='';}
+function invalidate(){if(running)invalidated=true;simulation=null;clear();buttons();}
+$('reload').onclick=()=>location.reload();
+$('files').onchange=()=>{preview=null;$('result').textContent='';buttons();};
+$('cancel').onclick=()=>{invalidated=true;clear();buttons();};
+$('run').onclick=async()=>{if($('run').disabled)return;running=true;invalidated=false;simulation=null;clear();buttons();try{const r=await runTests();if(!safe())throw Error('Conditions modifiées');simulation=r;$('status').textContent=r.passed+'/'+r.total+' contrôles réussis.';}catch(e){$('status').textContent='Contrôles interrompus : '+e.message;}finally{running=false;buttons();}};
+$('analyze').onclick=async()=>{if($('analyze').disabled)return;running=true;invalidated=false;preview=null;$('result').textContent='Analyse locale…';const selected=Array.from($('files').files);buttons();try{const r=await inspectSelection(selected,{active:safe});if(!safe())throw Error('Conditions modifiées');preview=diagnostic(r);$('result').textContent=lines(r);}catch(e){$('result').textContent='Analyse refusée : '+String(e.message).slice(0,200);}finally{$('files').value='';running=false;buttons();}};
+$('export').onclick=()=>{if($('export').disabled)return;const report={version:'R7I-bilan-v1',cache,simulation,preview,networkAtStart:false,networkAtEnd:navigator.onLine,interrupted:false,realGps:false,realAudio:false};const u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='diagnostic-R7I-bilan.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+window.addEventListener('online',invalidate);window.addEventListener('offline',buttons);document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)invalidate();else buttons();});
+async function prepare(){try{await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});const c=navigator.serviceWorker.controller;if(!c||c.scriptURL!==new URL('./sw.js',location.href).href)throw Error('Recharger en ligne pour activer le cache');cache=await new Promise((ok,no)=>{const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();no(Error('Audit sans réponse'))},10000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();ok(e.data)};c.postMessage('audit-r7i',[ch.port2])});$('cache').textContent=cache.passed+'/32 ressources vérifiées. '+(ready()?'Banc prêt.':'Cache incomplet.')}catch(e){$('cache').textContent=e.message}buttons();}
+navigator.serviceWorker?.addEventListener('controllerchange',()=>{cache=null;invalidate();$('cache').textContent='Recharger en ligne.';});buttons();prepare();
