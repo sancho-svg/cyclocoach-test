@@ -68,3 +68,6 @@ jobs:
 
       - name: Vérifier R11G et contexte documentaire du coach
         run: node --input-type=module -e "import {runDocumentaryTests} from './banc-r11g-science/documentary.mjs'; const r=runDocumentaryTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==r.total) process.exit(1);"
+
+      - name: Vérifier R11I et références de durée
+        run: node --input-type=module -e "import {runDurationTests} from './banc-r11i-durees/tests.mjs'; const r=runDurationTests(); console.log(JSON.stringify(r)); if(r.total!==15||r.passed!==r.total) process.exit(1);"
