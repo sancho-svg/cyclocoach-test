@@ -1,0 +1,30 @@
+import {prepareTrace,createMatcher} from './matching.mjs';
+const m=180/Math.PI/6371000,pt=(x,y)=>({lat:49+y*m,lon:0.2+x*m/Math.cos(49*Math.PI/180),ele:null}),trace=(points)=>({type:'trace',segments:[points.map(([x,y])=>pt(x,y))]}),line=()=>trace([[0,0],[100,0],[200,0],[300,0]]),start=Date.parse('2026-12-15T12:00:00Z');
+const fix=(x,y,n=0,accuracy=4)=>({...pt(x,y),t:start+n*1000,accuracy});
+const obs=(match,x,y,n=0,accuracy=4)=>match.observe(fix(x,y,n,accuracy),start+n*1000);
+const matcher=()=>createMatcher(prepareTrace(line()));
+export function runMatchingTests(){
+ const checks=[],check=(name,f)=>{try{checks.push({name,ok:f()===true})}catch(e){checks.push({name,ok:false,error:String(e.message)})}},reject=f=>{try{f();return false}catch{return true}};
+ check('R12A : trace inchangée et longueur approximative',()=>{let t=line(),s=JSON.stringify(t),p=prepareTrace(t);return JSON.stringify(t)===s&&p.segments===3&&Math.abs(p.approximateLengthM-300)<1&&!p.navigationValidated});
+ check('R12A : itinéraire non routé et segments discontinus refusés',()=>reject(()=>prepareTrace({...line(),type:'itineraire'}))&&reject(()=>prepareTrace({...line(),segments:[line().segments[0],line().segments[0]]})));
+ check('R12A : saut entre points GPX refusé',()=>reject(()=>prepareTrace(trace([[0,0],[700,0]]))));
+ check('R12A : doublon consécutif sans longueur inventée',()=>prepareTrace(trace([[0,0],[0,0],[100,0]])).segments===1);
+ check('R12A : modèle arbitraire refusé',()=>reject(()=>createMatcher({})));
+ check('R12A : trois positions distinctes nécessaires',()=>{let a=matcher();return obs(a,10,0,0).kind==='acquiring'&&obs(a,15,0,1).kind==='acquiring'&&obs(a,20,0,2).kind==='matched-shadow'});
+ check('R12A : position obsolète ou future refusée',()=>{let a=matcher(),f=fix(10,0);return a.observe(f,start+4001).kind==='invalid-fix'&&a.observe(f,start-1).kind==='invalid-fix'});
+ check('R12A : précision insuffisante refusée',()=>obs(matcher(),10,0,0,16).kind==='invalid-fix');
+ check('R12A : horodatage répété ne confirme rien',()=>{let a=matcher();obs(a,10,0);return obs(a,10,0).kind==='invalid-fix'&&obs(a,15,0,1).kind==='acquiring'});
+ check('R12A : saut GPS physiquement incohérent refusé',()=>{let a=matcher();obs(a,10,0);return obs(a,200,0,1).kind==='gps-jump'});
+ check('R12A : position hors trace sans recalcul',()=>{let x=obs(matcher(),10,80);return x.kind==='off-trace'&&!x.recalculationActive});
+ check('R12A : croisement ambigu sans choix arbitraire',()=>{let a=createMatcher(prepareTrace(trace([[-80,-80],[80,80],[80,-80],[-80,80]])));return obs(a,0,0).kind==='ambiguous'});
+ check('R12A : aller-retour superposé ambigu',()=>{let a=createMatcher(prepareTrace(trace([[0,0],[100,0],[0,0]])));return obs(a,25,0).kind==='ambiguous'});
+ check('R12A : branches parallèles proches ambiguës',()=>{let a=createMatcher(prepareTrace(trace([[0,0],[100,0],[100,8],[0,8]])));return obs(a,25,4).kind==='ambiguous'});
+ check('R12A : sommet entre segments voisins non artificiellement ambigu',()=>obs(matcher(),100,0).kind==='acquiring');
+ check('R12A : perte de signal ne donne pas une position fictive',()=>{let a=matcher();obs(a,10,0);obs(a,15,0,1);obs(a,20,0,2);let g=a.gap();return g.kind==='no-fix'&&!Object.hasOwn(g,'approximateAlongM')&&obs(a,25,0,3).kind==='reacquiring'});
+ check('R12A : retour lointain après perte non accepté automatiquement',()=>{let a=matcher();obs(a,10,0);obs(a,15,0,1);obs(a,20,0,2);a.gap();return obs(a,200,0,20).kind==='rejoin-review'});
+ check('R12A : récupération proche exige trois observations',()=>{let a=matcher();obs(a,10,0);obs(a,15,0,1);obs(a,20,0,2);a.gap();return obs(a,25,0,4).kind==='reacquiring'&&obs(a,28,0,5).kind==='reacquiring'&&obs(a,30,0,6).kind==='matched-shadow'});
+ check('R12A : intervalle long réinitialise la continuité',()=>{let a=matcher();obs(a,10,0);obs(a,15,0,1);return obs(a,20,0,10).kind==='acquiring'});
+ check('R12A : estimation de progression et distance restante cohérentes',()=>{let a=matcher();obs(a,10,0);obs(a,15,0,1);let x=obs(a,20,0,2);return Math.abs(x.approximateAlongM-20)<1&&Math.abs(x.approximateRemainingM-280)<1&&!x.positionProven&&!x.routeGuidanceActive});
+ check('R12A : diagnostic agrégé sans position ni progression personnelle',()=>{let a=matcher();obs(a,10,0);obs(a,15,0,1);obs(a,20,0,2);let x=a.summary();return x.confirmed===1&&!x.coordinatesExported&&!Object.hasOwn(x,'approximateAlongM')&&!x.routeGuidanceActive});
+ return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
+}

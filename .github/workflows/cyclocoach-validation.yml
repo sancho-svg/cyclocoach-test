@@ -77,3 +77,6 @@ jobs:
 
       - name: Vérifier R11Q et sélection des créneaux provisoires
         run: node --input-type=module -e "import {runPlanningTests} from './banc-r11q-planning/tests.mjs'; const r=runPlanningTests(); console.log(JSON.stringify(r)); if(r.total!==14||r.passed!==r.total) process.exit(1);"
+
+      - name: Vérifier R12A et rapprochement GPS passif
+        run: node --input-type=module -e "import {runMatchingTests} from './banc-r12a-gps/tests.mjs'; const r=runMatchingTests(); console.log(JSON.stringify(r)); if(r.total!==21||r.passed!==r.total) process.exit(1);"
