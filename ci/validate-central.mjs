@@ -6,7 +6,9 @@ import {createServer} from 'node:http';
 import {resolve,dirname,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const base=resolve(root,'banc-central');
+const folder=process.env.CYCLOCOACH_CENTRAL_SCOPE??'banc-central';
+assert.ok(['banc-central','banc-central-r10z'].includes(folder));
+const base=resolve(root,folder);
 const sw=await readFile(resolve(base,'sw.js'),'utf8');
 const manifest=sw.match(/paths=(\[[^\n]*?\]),hashes=(\[[^\n]*?\]);/);
 assert.ok(manifest,'Manifeste absent');
@@ -22,7 +24,7 @@ for(let i=0;i<paths.length;i++){
 }
 console.log('Intégrité statique : '+paths.length+'/'+paths.length);
 const html=await readFile(resolve(base,'index.html'),'utf8'), entry=html.match(/<script type="module" src="([^"]+)"/)?.[1];
-assert.ok(entry&&/^[\w.-]+\.mjs$/.test(entry),'Entrée inconnue');
+assert.ok(entry&&(folder==='banc-central'?/^[\w.-]+\.mjs$/.test(entry):entry==='../banc-central/app-r10z.mjs'),'Entrée inconnue');
 const app=await readFile(resolve(base,entry),'utf8'),expected=Number(app.match(/expected:(\d+),onStage/)?.[1]),version=app.match(/cache\.version==='([^']+)'/)?.[1];
 assert.ok(Number.isInteger(expected)&&expected>0&&version,'Version de banc non reconnue');
 assert.ok(app.includes('cache.passed==='+paths.length)&&app.includes('cache.total==='+paths.length),'Compteurs divergents');
@@ -48,7 +50,7 @@ try{
  const context=await browser.newContext({acceptDownloads:true,timezoneId:'Europe/Paris',locale:'fr-FR'});
  const page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e.message)));
- const url='http://127.0.0.1:'+server.address().port+'/banc-central/';
+ const url='http://127.0.0.1:'+server.address().port+'/'+folder+'/';
  await page.goto(url);
  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
  await page.reload();
