@@ -36,8 +36,8 @@ jobs:
       - name: Vérifier le banc R10Z de secours
         run: CYCLOCOACH_CENTRAL_SCOPE=banc-central-r10z CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-central.mjs
 
-      - name: Vérifier le banc central groupé R11J
-        run: CYCLOCOACH_CENTRAL_SCOPE=banc-central-r11j CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-central.mjs
+      - name: Vérifier le banc central diagnostic R11K
+        run: CYCLOCOACH_CENTRAL_SCOPE=banc-central-r11k CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-central.mjs
 
       - name: Vérifier G3 sur capteurs fictifs
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-terrain.mjs
