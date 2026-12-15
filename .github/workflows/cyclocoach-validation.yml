@@ -80,3 +80,6 @@ jobs:
 
       - name: Vérifier R12A et rapprochement GPS passif
         run: node --input-type=module -e "import {runMatchingTests} from './banc-r12a-gps/tests.mjs'; const r=runMatchingTests(); console.log(JSON.stringify(r)); if(r.total!==21||r.passed!==r.total) process.exit(1);"
+
+      - name: Vérifier R12B et replay GPX hors connexion
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-gpx-replay.mjs
