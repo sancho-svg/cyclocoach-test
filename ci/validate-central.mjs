@@ -7,7 +7,7 @@ import {resolve,dirname,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const folder=process.env.CYCLOCOACH_CENTRAL_SCOPE??'banc-central';
-assert.ok(['banc-central','banc-central-r10z'].includes(folder));
+assert.ok(['banc-central','banc-central-r10z','banc-central-r11h'].includes(folder));
 const base=resolve(root,folder);
 const sw=await readFile(resolve(base,'sw.js'),'utf8');
 const manifest=sw.match(/paths=(\[[^\n]*?\]),hashes=(\[[^\n]*?\]);/);
@@ -24,7 +24,7 @@ for(let i=0;i<paths.length;i++){
 }
 console.log('Intégrité statique : '+paths.length+'/'+paths.length);
 const html=await readFile(resolve(base,'index.html'),'utf8'), entry=html.match(/<script type="module" src="([^"]+)"/)?.[1];
-assert.ok(entry&&(folder==='banc-central'?/^[\w.-]+\.mjs$/.test(entry):entry==='../banc-central/app-r10z.mjs'),'Entrée inconnue');
+assert.ok(entry&&(folder==='banc-central-r10z'?entry==='../banc-central/app-r10z.mjs':/^[\w.-]+\.mjs$/.test(entry)),'Entrée inconnue');
 const app=await readFile(resolve(base,entry),'utf8'),expected=Number(app.match(/expected:(\d+),onStage/)?.[1]),version=app.match(/cache\.version==='([^']+)'/)?.[1];
 assert.ok(Number.isInteger(expected)&&expected>0&&version,'Version de banc non reconnue');
 assert.ok(app.includes('cache.passed==='+paths.length)&&app.includes('cache.total==='+paths.length),'Compteurs divergents');
@@ -99,6 +99,14 @@ try{
   const bundle=await seal(json,new Blob([z]),manifest),db=await openDB();try{await addCandidate(db,bundle)}finally{db.close()}
   const fits=await openFits(undefined,{create:true});try{await append(fits,bundle,[second])}finally{fits.close()}
  });
+ if(folder==='banc-central-r11h'){
+  await p.evaluate(async()=>{
+   const {normalizeMetadata}=await import('../banc-r11a-recherche/research.mjs');
+   const {openLibrary,storePage}=await import('../banc-r11a-recherche/library.mjs');
+   const at=Date.now(),page={...normalizeMetadata({hitCount:1,resultList:{result:[{source:'MED',id:'123456',title:'Bibliographic fixture only',pubYear:'2017'}]}},new Date(at).getUTCFullYear()),topic:'cadence',personalDataIncludedInQuery:false};
+   const db=await openLibrary();try{await storePage(db,{page,fetchedAt:at,expectedRevision:0,explicit:true})}finally{db.close()}
+  });
+ }
  await populated.setOffline(true);
  await p.waitForFunction(()=>document.querySelector('#result')?.textContent.includes('Historique vérifié : 2 activités.'),undefined,{timeout:240000});
  await p.locator('#calendarPanel').evaluate(e=>e.open=true);await p.locator('#allDays').click();await p.locator('#confirmDays').click();
@@ -108,7 +116,7 @@ try{
  await p.locator('#trialDate').fill(trialDate);await p.locator('#trialAction').selectOption('cadence-conditions');await p.locator('#trialGoal').selectOption('cadence');await p.locator('#trialEnvironment').selectOption('road');await p.locator('#trialTerrain').selectOption('grade-5-6');await p.locator('#trialOutcome').selectOption('unchanged');await p.locator('#trialQuality').selectOption('comparable');await p.locator('#trialAdd').click();
  await p.waitForFunction(()=>document.querySelector('#memoryStatus')?.textContent.includes('enregistrée et relue'),undefined,{timeout:30000});
  async function preview(){for(const [k,v] of [['fatigue','low'],['legs','fresh'],['sleep','good'],['stress','low'],['health','usual'],['goal','cadence'],['environment','road'],['weather','safe'],['terrain','grade-5-6']])await p.locator('#'+k).selectOption(v);await p.locator('#currentFeel').check();await p.locator('#coachPreview').click();await p.waitForFunction(()=>document.querySelector('#coachResult')?.textContent.includes('Pistes issues de la mémoire'),undefined,{timeout:30000});return p.locator('#coachResult').textContent()}
- const before=await preview();assert.ok(before.includes('Absence de bénéfice à réexaminer')&&before.indexOf('Comparer la cadence et le confort')<before.indexOf('Vérifier si les écarts'));
+ const before=await preview();if(folder==='banc-central-r11h'){assert.ok(before.includes('Notes documentaires')&&before.includes('26902667')&&!before.includes('Bibliographic fixture only'));assert.ok((await p.locator('#bibliography').textContent()).includes('1 référence(s) non évaluée(s)'));}assert.ok(before.includes('Absence de bénéfice à réexaminer')&&before.indexOf('Comparer la cadence et le confort')<before.indexOf('Vérifier si les écarts'));
  await p.locator('#trialSelect').selectOption({index:1});await p.locator('#trialOutcome').selectOption('improved');await p.locator('#trialCorrect').click();
  await p.waitForFunction(()=>document.querySelector('#trialSelect')?.textContent.includes('Amélioration observée')&&!document.querySelector('#trialCorrect').disabled,undefined,{timeout:30000});
  const after=await preview();assert.ok(after.includes('Résultat favorable observé')&&after.indexOf('Vérifier si les écarts')<after.indexOf('Comparer la cadence et le confort'));
@@ -119,7 +127,7 @@ try{
  await p.locator('#trialRestore').click();await p.waitForFunction(()=>document.querySelector('#memoryStatus')?.textContent.includes('registre relu'),undefined,{timeout:30000});
  await p.locator('#trialSelect').selectOption({index:1});await p.locator('#trialRemove').click();await p.waitForFunction(()=>document.querySelector('#result')?.textContent.includes('0 résultat(s) déclaré(s)'),undefined,{timeout:30000});
  await p.locator('#trialCheckBackup').click();await p.waitForFunction(()=>document.querySelector('#memoryStatus')?.textContent.includes('mémoire existante protégée'),undefined,{timeout:30000});assert.equal(await p.locator('#trialRestore').isDisabled(),true);
- const dp=p.waitForEvent('download');await p.locator('#export').click();const result=JSON.parse(await readFile(await (await dp).path(),'utf8'));assert.equal(result.report.activities,2);assert.equal(result.report.solutionRecords,0);assert.equal(result.report.solutionRevision,3);assert.equal(result.report.solutionValuesExported,false);assert.equal(result.report.privateValuesExported,false);assert.equal(result.report.activePrescription,false);assert.ok(!JSON.stringify(result.report).includes('fixture-trial')&&!JSON.stringify(result.report).includes('cadence-conditions'));assert.deepEqual(popErrors,[]);
+ const dp=p.waitForEvent('download');await p.locator('#export').click();const result=JSON.parse(await readFile(await (await dp).path(),'utf8'));assert.equal(result.report.activities,2);assert.equal(result.report.solutionRecords,0);assert.equal(result.report.solutionRevision,3);assert.equal(result.report.solutionValuesExported,false);assert.equal(result.report.privateValuesExported,false);assert.equal(result.report.activePrescription,false);assert.ok(!JSON.stringify(result.report).includes('fixture-trial')&&!JSON.stringify(result.report).includes('cadence-conditions'));if(folder==='banc-central-r11h'){assert.equal(result.report.documentarySources,9);assert.equal(result.report.bibliographicCandidates,1);assert.equal(result.report.bibliographyUsedForDecision,false);assert.equal(result.report.bibliographicMetadataExported,false);assert.ok(!JSON.stringify(result.report).includes('123456')&&!JSON.stringify(result.report).includes('Bibliographic fixture only'));}assert.deepEqual(popErrors,[]);
  console.log('Banc central peuplé : deux FIT synthétiques, calendrier, aperçu, ajout, correction, sauvegarde, réouverture, restauration identique, suppression, refus écrasement et confidentialité conformes.');
  await populated.close();
 
