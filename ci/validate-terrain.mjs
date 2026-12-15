@@ -39,12 +39,13 @@ try{
  const ctx=await browser.newContext({acceptDownloads:true,viewport:{width:393,height:873},timezoneId:'Europe/Paris',locale:'fr-FR'});
  await ctx.addInitScript(()=>{
   // Only test browser, never installed in the application.
-  const devices=[];
+  const devices=[];let cadenceSilent=false,wake=null;
+  Object.defineProperty(window,'__g3Test',{value:{silenceCadence(v){cadenceSilent=v===true},releaseWake(){return wake?.release()}},configurable:false});
   const set=(k,v)=>Object.defineProperty(navigator,k,{value:v,configurable:true});
   for(const kind of ['heart','cadence']){
    const device=new EventTarget(),characteristic=new EventTarget();device.id='fixture-'+kind;
    let timer=null,rev=0,ticks=0;
-   const packet=()=>{let b;if(kind==='heart'){b=new DataView(new Uint8Array([0,130]).buffer)}else{rev=(rev+1)%65536;ticks=(ticks+683)%65536;b=new DataView(new ArrayBuffer(5));b.setUint8(0,2);b.setUint16(1,rev,true);b.setUint16(3,ticks,true)}
+   const packet=()=>{if(kind==='cadence'&&cadenceSilent)return;let b;if(kind==='heart'){b=new DataView(new Uint8Array([0,130]).buffer)}else{rev=(rev+1)%65536;ticks=(ticks+683)%65536;b=new DataView(new ArrayBuffer(5));b.setUint8(0,2);b.setUint16(1,rev,true);b.setUint16(3,ticks,true)}
     characteristic.value=b;characteristic.dispatchEvent(new Event('characteristicvaluechanged'));};
    characteristic.startNotifications=async()=>{if(!timer)timer=setInterval(packet,kind==='heart'?500:670);return characteristic};
    device.gatt={connected:false,async connect(){this.connected=true;return this},async getPrimaryService(){return {getCharacteristic:async()=>characteristic}},disconnect(){this.connected=false;clearInterval(timer);timer=null;device.dispatchEvent(new Event('gattserverdisconnected'))}};
@@ -52,7 +53,7 @@ try{
   }
   set('bluetooth',{getDevices:async()=>devices});
   let gpsTimer=null;set('geolocation',{watchPosition(cb){gpsTimer=setInterval(()=>cb({timestamp:Date.now(),coords:{latitude:0,longitude:0,accuracy:5,speed:0,altitude:null,altitudeAccuracy:null}}),500);return 1},clearWatch(){clearInterval(gpsTimer);gpsTimer=null}});
-  set('wakeLock',{request:async()=>{const l=new EventTarget();l.released=false;l.release=async()=>{l.released=true;l.dispatchEvent(new Event('release'))};return l}});
+  set('wakeLock',{request:async()=>{const l=new EventTarget();wake=l;l.released=false;l.release=async()=>{l.released=true;l.dispatchEvent(new Event('release'))};return l}});
  });
  const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e.message)));
  const url='http://127.0.0.1:'+server.address().port+'/terrain-guide-g3/';
@@ -78,6 +79,34 @@ try{
  const p2=page.waitForEvent('download');await page.locator('#recover').click();const d2=JSON.parse(await readFile(await (await p2).path(),'utf8'));
  assert.equal(d2.id,d.id);assert.deepEqual(d2.rows,d.rows);assert.deepEqual(errors,[]);
  console.log('G3 navigateur : cache 8/8, blocage en ligne, refus sans associations, acquisition fictive simultanée, diagnostic, réouverture et récupération hors connexion conformes.');
+ // Deuxième sortie fictive : silence radio avec GATT maintenu, retour des mesures,
+ // puis perte de l'anti-veille. Vérifier la clôture et la sauvegarde, sans toucher au code G3.
+ await page.locator('#consent').check();
+ await page.waitForFunction(()=>!document.querySelector('#start').disabled,undefined,{timeout:15000});
+ await page.locator('#start').click();
+ await page.waitForFunction(()=>document.querySelector('#cadence').textContent.includes('90 tr/min'),undefined,{timeout:20000});
+ await page.evaluate(()=>window.__g3Test.silenceCadence(true));
+ await page.waitForFunction(()=>document.querySelector('#cadence').textContent.includes('paquets anciens'),undefined,{timeout:10000});
+ await page.waitForTimeout(1200);
+ await page.evaluate(()=>window.__g3Test.silenceCadence(false));
+ await page.waitForFunction(()=>document.querySelector('#cadence').textContent.includes('90 tr/min'),undefined,{timeout:20000});
+ await page.evaluate(()=>window.__g3Test.releaseWake());
+ await page.waitForFunction(()=>document.querySelector('#detail').textContent==='Protection anti-veille perdue'&&!document.querySelector('#export').disabled,undefined,{timeout:10000});
+ const secondPromise=page.waitForEvent('download');await page.locator('#export').click();
+ const second=JSON.parse(await readFile(await (await secondPromise).path(),'utf8'));
+ assert.notEqual(second.id,d.id);assert.equal(second.reason,'Protection anti-veille perdue');
+ assert.ok(second.rows.some(r=>r.cadenceState==='packet-stale'&&r.cadenceLinked===true&&r.cadenceRpm===null));
+ assert.ok(second.rows.some(r=>r.cadenceState==='measured'));
+ assert.deepEqual(second.ble.cadenceStatus,cadenceReport(second.rows));
+ assert.equal(second.networkAtExport,false);assert.deepEqual(errors,[]);
+ await page.waitForFunction(()=>document.querySelector('#save').textContent.includes('Copie locale enregistrée'),undefined,{timeout:10000});
+ await page.reload();await ready();
+ const secondRecovery=page.waitForEvent('download');await page.locator('#recover').click();
+ const restored=JSON.parse(await readFile(await (await secondRecovery).path(),'utf8'));
+ assert.equal(restored.id,second.id);assert.equal(restored.reason,second.reason);assert.deepEqual(restored.rows,second.rows);
+ assert.deepEqual(errors,[]);
+ console.log('G3 interruptions : silence de cadence avec liaison maintenue, reprise, arrêt anti-veille et récupération du diagnostic final conformes.');
+
  await ctx.close();
 }finally{await browser?.close();await new Promise(ok=>server.close(ok))}
 
