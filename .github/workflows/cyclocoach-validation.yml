@@ -37,3 +37,6 @@ jobs:
 
       - name: Vérifier R10W et mémoire des pistes
         run: node --input-type=module -e "import {runSolutionTests} from './banc-r10w-solutions/solutions.mjs'; const r=runSolutionTests(); console.log(JSON.stringify(r)); if(r.total!==21||r.passed!==r.total) process.exit(1);"
+
+      - name: Vérifier R10X et stockage transactionnel
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-solutions.mjs
