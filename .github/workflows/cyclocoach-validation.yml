@@ -53,3 +53,6 @@ jobs:
 
       - name: Vérifier R11B et R11C dans Chromium
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-research.mjs
+
+      - name: Vérifier R11D et sonder le service public
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-research-d.mjs
