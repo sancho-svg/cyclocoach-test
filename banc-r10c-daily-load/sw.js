@@ -1,0 +1,5 @@
+const NAME='cyclocoach-r10c-daily-load-v1',URL_HTML=new URL('index.html',self.registration.scope).href,HASH='43c501b2e879cf07f070187b2382eb3f58f3acb31427e0e814d39e19a57cd8a7';
+async function valid(r){if(!r?.ok)return false;const b=await r.arrayBuffer(),h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');return h===HASH}
+self.addEventListener('install',e=>e.waitUntil((async()=>{const r=await fetch(URL_HTML,{cache:'reload',redirect:'error'});if(!await valid(r.clone()))throw Error('Ressource invalide');await(await caches.open(NAME)).put(URL_HTML,r)})()));
+self.addEventListener('fetch',e=>{const s=self.registration.scope;if(e.request.method!=='GET'||!e.request.url.startsWith(s))return;const u=e.request.url;if(u!==s&&u!==URL_HTML)return;e.respondWith((async()=>await(await caches.open(NAME)).match(URL_HTML)||new Response('Cache indisponible',{status:503}))())});
+self.addEventListener('message',e=>{if(e.data!=='audit-r10c'||!e.ports[0])return;e.waitUntil((async()=>{const ok=await valid(await(await caches.open(NAME)).match(URL_HTML));e.ports[0].postMessage({ok,passed:ok?1:0,total:1})})())});
