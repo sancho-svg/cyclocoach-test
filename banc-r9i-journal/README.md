@@ -1,0 +1,1 @@
+R9I : initialisation réelle isolée depuis R9F sans effacement de R8F2/R9F ; contrôle d'intégrité et relecture. Journal persistant, migration idempotente, transactions et concurrence testées sur fixtures. 289 contrôles, 79 ressources attendues. Aucune activation du coach principal, pas de nouveau FIT. Limite de 32 deltas du prototype conservée, à traiter avant intégration finale.
