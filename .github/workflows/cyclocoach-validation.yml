@@ -74,3 +74,6 @@ jobs:
 
       - name: Vérifier R11L et scénarios de durée non prescriptifs
         run: node --input-type=module -e "import {runScenarioTests} from './banc-r11l-dose/tests.mjs'; const r=runScenarioTests(); console.log(JSON.stringify(r)); if(r.total!==16||r.passed!==r.total) process.exit(1);"
+
+      - name: Vérifier R11Q et sélection des créneaux provisoires
+        run: node --input-type=module -e "import {runPlanningTests} from './banc-r11q-planning/tests.mjs'; const r=runPlanningTests(); console.log(JSON.stringify(r)); if(r.total!==14||r.passed!==r.total) process.exit(1);"
