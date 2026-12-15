@@ -1,0 +1,32 @@
+import {queryFor,normalizeMetadata,discover,TOPICS} from './research.mjs';
+const year=2026,entry=(x={})=>({source:'MED',id:'28095074',pmid:'28095074',title:'Effects of cycling training',pubYear:'2017',...x});
+const page=(rows=[entry()],count=rows.length)=>({hitCount:count,resultList:{result:rows}});
+const response=(raw=page(),opts={})=>new Response(JSON.stringify(raw),{status:opts.status??200,headers:{'content-type':opts.type??'application/json',...(opts.headers??{})}});
+export async function runResearchTests(){
+ const checks=[],check=async(name,f)=>{try{checks.push({name,ok:(await f())===true})}catch(e){checks.push({name,ok:false,error:String(e.message)})}},reject=async f=>{try{await f();return false}catch{return true}};
+ const n=x=>normalizeMetadata(x,year),req={topic:'cadence',consent:true,online:true,year};
+ await check('R11A : cinq sujets autorisés, paramètres fixes',()=>Object.keys(TOPICS).length===5&&Object.keys(TOPICS).every(t=>queryFor(t).startsWith('https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=')&&queryFor(t).endsWith('&format=json&resultType=lite&pageSize=20')));
+ await check('R11A : texte libre et propriétés héritées refusés',async()=>await reject(()=>queryFor('nom personnel'))&&await reject(()=>queryFor('toString')));
+ await check('R11A : titre, PMID et lien bibliographique seulement',()=>{let x=n(page([entry({abstractText:'private',authorString:'x'})])).records[0];return x.pmid==='28095074'&&x.url==='https://pubmed.ncbi.nlm.nih.gov/28095074/'&&!('abstractText'in x)&&!('authorString'in x)});
+ await check('R11A : métadonnées non évaluées, aucune prescription',()=>{let x=n(page());return x.records[0].verification==='unreviewed-metadata'&&!x.scientificReviewCompleted&&!x.activePrescription&&!x.persisted&&!x.exhaustive});
+ await check('R11A : résultats absents correctement distingués',()=>n(page([])).records.length===0);
+ await check('R11A : dédoublonnage par PMID',()=>{let x=n(page([entry(),entry()]));return x.records.length===1&&x.duplicates===1});
+ await check('R11A : métadonnées contradictoires écartées',()=>{let x=n(page([entry(),entry({title:'Different'}),entry()]));return x.records.length===0&&x.conflicts===1});
+ await check('R11A : PMID incohérent, autre source et titre HTML écartés',()=>{let x=n(page([entry({pmid:'1'}),entry({source:'PPR'}),entry({title:'<script>'})]));return x.records.length===0&&x.ignored===3});
+ await check('R11A : date future ou invalide écartée',()=>n(page([entry({pubYear:'2027'}),entry({pubYear:'NaN'})])).records.length===0);
+ await check('R11A : classement chronologique de la page, pas classement scientifique',()=>{let x=n(page([entry(),entry({id:'2',pmid:'2',pubYear:'2025'})],200));return x.records[0].year===2025&&x.hitCount===200&&!x.exhaustive});
+ await check('R11A : réponse non conforme refusée',async()=>await reject(()=>n({}))&&await reject(()=>n(page(Array.from({length:21},()=>entry())))));
+ let calls=0;const fetcher=async()=>{calls++;return response()};
+ await check('R11A : aucune requête sans consentement',async()=>await reject(()=>discover({...req,consent:false},{fetcher}))&&calls===0);
+ await check('R11A : aucune requête hors ligne',async()=>await reject(()=>discover({...req,online:false},{fetcher}))&&calls===0);
+ await check('R11A : année invalide avant réseau',async()=>await reject(()=>discover({...req,year:NaN},{fetcher}))&&calls===0);
+ await check('R11A : requête sans identifiants, cookies, référent ni redirection',async()=>{let seen;const r=await discover({...req,personal:'secret-fixture'},{fetcher:async(url,options)=>{seen={url,options};return response()}});return seen.url===queryFor(req.topic)&&!seen.url.includes('secret-fixture')&&seen.options.credentials==='omit'&&seen.options.referrerPolicy==='no-referrer'&&seen.options.redirect==='error'&&r.personalDataIncludedInQuery===false});
+ await check('R11A : erreur HTTP non présentée comme zéro résultat',()=>reject(()=>discover(req,{fetcher:async()=>response(page(),{status:503})})));
+ await check('R11A : HTML ou JSON mal formé refusé',async()=>await reject(()=>discover(req,{fetcher:async()=>response(page(),{type:'text/html'})}))&&await reject(()=>discover(req,{fetcher:async()=>new Response('not json',{headers:{'content-type':'application/json'}})})));
+ await check('R11A : taille annoncée excessive refusée',()=>reject(()=>discover(req,{fetcher:async()=>response(page(),{headers:{'content-length':'524289'}})})));
+ await check('R11A : taille réelle excessive refusée',()=>reject(()=>discover(req,{fetcher:async()=>new Response(' '.repeat(524289),{headers:{'content-type':'application/json'}})})));
+ await check('R11A : arrêt avant réseau',async()=>await reject(()=>discover(req,{fetcher,active:()=>false}))&&calls===0);
+ await check('R11A : arrêt après réception ne fournit aucun résultat',()=>{let active=true;return reject(()=>discover(req,{active:()=>active,fetcher:async()=>{active=false;return response()}}))});
+ await check('R11A : signal déjà annulé, aucun réseau',async()=>{let c=new AbortController();c.abort();return await reject(()=>discover(req,{fetcher,signal:c.signal}))&&calls===0});
+ return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
+}

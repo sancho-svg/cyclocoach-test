@@ -47,3 +47,6 @@ jobs:
 
       - name: Vérifier R10X et stockage transactionnel
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-solutions.mjs
+
+      - name: Vérifier R11A et confidentialité de la recherche
+        run: node --input-type=module -e "import {runResearchTests} from './banc-r11a-recherche/tests.mjs'; const r=await runResearchTests(); console.log(JSON.stringify(r)); if(r.total!==22||r.passed!==r.total) process.exit(1);"
