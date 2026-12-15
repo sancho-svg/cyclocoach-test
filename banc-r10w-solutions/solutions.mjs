@@ -14,6 +14,7 @@ const outcomes=['improved','unchanged','worse','inconclusive'];
 const dateOK=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(Date.parse(s+'T00:00:00Z')).toISOString().slice(0,10)===s;
 const contexts=['flat','grade-1-2','grade-3-4','grade-5-6','grade-7-8','grade-9-10','grade-11-plus','general'];
 function contextOK(c){return c&&Object.keys(c).sort().join(',')==='environment,goal,terrain'&&['road','indoor'].includes(c.environment)&&['cadence','endurance','general'].includes(c.goal)&&contexts.includes(c.terrain)}
+const applicable=(a,goal)=>a.goal==='any'||a.goal===goal||a.goal==='endurance'&&goal==='general';
 const match=(a,b)=>a.environment===b.environment&&a.goal===b.goal&&a.terrain===b.terrain;
 export function validateTrials(records,asOf){
  ck(dateOK(asOf)&&Array.isArray(records)&&records.length<=10000,'Historique expérimental invalide');
@@ -21,7 +22,7 @@ export function validateTrials(records,asOf){
  for(const r of records){
   ck(r&&Object.keys(r).sort().join(',')==='action,context,date,id,outcome,quality'&&typeof r.id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(r.id)&&!ids.has(r.id),'Identifiant invalide ou dupliqué');ids.add(r.id);
   const a=definitions.find(a=>a.id===r.action);
-  ck(a&&contextOK(r.context)&&(a.goal==='any'||a.goal===r.context.goal)&&dateOK(r.date)&&r.date<asOf&&outcomes.includes(r.outcome)&&['comparable','uncertain'].includes(r.quality),'Observation non admissible');
+  ck(a&&contextOK(r.context)&&applicable(a,r.context.goal)&&dateOK(r.date)&&r.date<asOf&&outcomes.includes(r.outcome)&&['comparable','uncertain'].includes(r.quality),'Observation non admissible');
   ck(r.quality==='comparable'||r.outcome==='inconclusive','Résultat non comparable présenté comme conclusion');
  }
  return true;
@@ -33,7 +34,7 @@ export function solutionPreview(preview,context,records,asOf){
  if(!['cadence','endurance','recovery','rest'].includes(preview.candidate))return {status:'blocked-by-context',options:[],sourceIds:science.references.map(x=>x.id),activePrescription:false,persisted:false,causalEffectEstablished:false};
  ck(contextOK(context),'Contexte de comparaison absent ou invalide');
  if(['cadence','endurance'].includes(preview.candidate))ck(context.goal===preview.candidate||preview.candidate==='endurance'&&context.goal==='general','Objectif divergent');
- const available=definitions.filter(a=>a.family===preview.candidate&&(a.goal==='any'||a.goal===context.goal||a.goal==='endurance'&&context.goal==='general'));
+ const available=definitions.filter(a=>a.family===preview.candidate&&applicable(a,context.goal));
  const options=available.map(a=>{
   const prior=records.filter(r=>r.action===a.id&&match(r.context,context));
   const usable=prior.filter(r=>r.quality==='comparable'&&r.outcome!=='inconclusive');
@@ -46,7 +47,7 @@ export function solutionPreview(preview,context,records,asOf){
   return {id:a.id,label:a.label,kind:a.kind,state,counts,comparableRecords:usable.length,lastComparableDate:last?.date??null};
  });
  // Keep all options visible; ordering is a workflow priority, not a medical efficacy ranking.
- const priority={'not-yet-observed':0,'insufficient-comparability':1,'previously-observed':2,'review-no-benefit':3,'review-adverse':4};
+ const priority={'previously-observed':0,'not-yet-observed':1,'insufficient-comparability':2,'review-no-benefit':3,'review-adverse':4};
  options.sort((a,b)=>priority[a.state]-priority[b.state]||a.id.localeCompare(b.id));
  return {status:options.length?'observations-to-review':'no-compatible-observation',options,sourceIds:science.references.map(x=>x.id),activePrescription:false,persisted:false,causalEffectEstablished:false,efficacyRanking:false,durationMinutes:null,changeGrid:false};
 }
@@ -72,6 +73,9 @@ export function runSolutionTests(){
  test('R10W : changement d’objectif incohérent refusé',()=>reject(()=>get([],c,p('endurance'))));
  test('R10W : aucune modification des observations ni grille',()=>{let r=[trial()],s=JSON.stringify(r),x=get(r);return s===JSON.stringify(r)&&!x.changeGrid&&!x.persisted&&x.durationMinutes===null});
  test('R10W : pistes endurance accessibles pour objectif général',()=>get([],{...c,goal:'general'},p('endurance')).options.length===2);
+ test('R10W : résultat favorable comparable peut rester prioritaire sans prétendre être optimal',()=>{let x=get([trial({outcome:'improved'})]);return x.options[0].id==='cadence-conditions'&&!x.efficacyRanking});
+ test('R10W : résultats contradictoires signalés avec prudence',()=>{let x=get([trial({outcome:'improved'}),trial({id:'trial2',outcome:'worse'})]);return x.options[1].state==='review-adverse'&&x.options[1].counts.improved===1});
+ test('R10W : observation endurance pour objectif général relue',()=>{let ctx={...c,goal:'general'};return get([trial({action:'endurance-observe',context:ctx,outcome:'improved'})],ctx,p('endurance')).options[0].state==='previously-observed'});
  test('R10W : contexte non renseigné refusé',()=>reject(()=>get([],null)));
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
