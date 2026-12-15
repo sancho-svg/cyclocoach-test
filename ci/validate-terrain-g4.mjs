@@ -8,6 +8,8 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {runStatusTests,cadenceReport} from '../terrain-guide-g4/status.mjs';
 import {UnifiedRows} from '../terrain-guide-g4/unified.mjs';
 import {allShadowTests} from '../terrain-guide-g4/shadow.mjs';
+import {reviewG4} from '../audit-terrain-g4/review.mjs';
+import {runG4ReviewTests} from '../audit-terrain-g4/tests.mjs';
 const st=allShadowTests();assert.equal(st.total,92);assert.equal(st.passed,92,JSON.stringify(st.checks.filter(x=>!x.ok)));
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),base=resolve(root,'terrain-guide-g4');
 const sw=await readFile(resolve(base,'sw.js'),'utf8'),manifest=sw.match(/paths=(\[[^\n]*?\]),\s*hashes=(\[[^\n]*?\]);/);
@@ -78,7 +80,7 @@ try{
  assert.equal(d.version,'Terrain-guide-G4');assert.equal(d.cache.passed,11);assert.equal(d.statusTests.passed,14);
  assert.equal(d.networkAtStart,false);assert.equal(d.networkAtExport,false);assert.ok(d.ble.bothObservedAt!==null);assert.ok(d.rows.some(r=>r.heartValid&&r.cadenceValid));
  assert.equal(d.shadowFault,null);assert.equal(d.shadowTests.passed,92);assert.equal(d.shadowTests.total,92);assert.equal(d.shadow.mode,'silent-observation');assert.equal(d.shadow.audioActive,false);assert.equal(d.shadow.routeGuidanceActive,false);assert.equal(d.shadow.prescriptionActive,false);assert.ok(d.rows.some(r=>r.shadow?.target?.join(',')==='89,91'));assert.ok(d.rows.some(r=>r.shadow?.gradeLong>4.5));assert.ok(d.shadow.distanceQualifiedM>=100);assert.ok(d.shadow.rollingMs>0);
- assert.deepEqual(d.ble.cadenceStatus,cadenceReport(d.rows));assert.ok(d.rows.every(r=>!('lat' in r)&&!('lon' in r)&&!('latitude' in r)&&!('longitude' in r)));
+ const audited=await reviewG4(JSON.stringify(d));assert.equal(audited.shadowError,null);assert.equal(audited.shadow.status,'coherent');assert.ok(audited.shadow.targetRows>0);assert.deepEqual(d.ble.cadenceStatus,cadenceReport(d.rows));assert.ok(d.rows.every(r=>!('lat' in r)&&!('lon' in r)&&!('latitude' in r)&&!('longitude' in r)));
  assert.ok(!JSON.stringify(d).includes('fixture-heart')&&!JSON.stringify(d).includes('fixture-cadence'));
  await page.waitForFunction(()=>document.querySelector('#save').textContent.includes('Copie locale enregistrée'),undefined,{timeout:10000});
  await page.reload();await ready();assert.equal(await page.evaluate(()=>navigator.onLine),false);
@@ -117,3 +119,5 @@ try{
  await ctx.close();
 }finally{await browser?.close();await new Promise(ok=>server.close(ok))}
 
+
+const rt=await runG4ReviewTests();assert.equal(rt.total,18);assert.equal(rt.passed,18,JSON.stringify(rt.checks.filter(c=>!c.ok)));console.log('G4 analyse locale : '+rt.passed+'/'+rt.total+' ; diagnostic navigateur rejoue et FIT fictif.');
