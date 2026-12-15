@@ -27,5 +27,6 @@ export function runAcquisitionTests(){
  check('R12C : diagnostic agrégé sans coordonnées ni message brut',()=>{let x=start();three(x);x.error(2);const r=x.a.summary(),s=JSON.stringify(r);return !r.coordinatesExported&&!r.routeGuidanceActive&&!r.gpsAccuracyValidated&&!s.includes('private raw error')&&!s.includes('approximateAlongM')&&!s.includes('latitude')});
  check('R12C : erreur synchrone libère le watch retourné tardivement',()=>{let clear=[];const a=createAcquisition(item(),{geo:{watchPosition(s,e){e({code:1});return 8},clearWatch(id){clear.push(id)}},mono:()=>0});a.start(true);return clear.join()==='8'&&a.summary().stopReason==='permission-denied'});
  check('R12C : échec de démarrage natif isolé',()=>{const a=createAcquisition(item(),{geo:{watchPosition(){throw Error('private')},clearWatch(){}},mono:()=>0});a.start(true);return a.summary().stopReason==='watch-error'&&!a.summary().running});
+ check('R12C : fraîcheur calculée depuis le relevé, pas depuis sa livraison',()=>{let x=start();x.advance(3500);x.fix(10,4,3500);x.advance(501);return x.a.tick().kind==='no-fix'});
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }

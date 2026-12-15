@@ -34,8 +34,9 @@ export function createAcquisition(item,{geo,wall=()=>Date.now(),mono=()=>perform
     tick();if(!running||epoch!==token)return;
     const c=p?.coords;
     const now=mono();if(!finite(now)||now<startMono)return stop('clock-invalid');
-    lastSignal=now;stats.callbacks++;
-    const result=matcher.observe({lat:c?.latitude,lon:c?.longitude,accuracy:c?.accuracy,t:p?.timestamp},wall());
+    const at=wall(),age=at-p?.timestamp;
+    lastSignal=now-(finite(age)&&age>=0&&age<=4000?age:0);stats.callbacks++;
+    const result=matcher.observe({lat:c?.latitude,lon:c?.longitude,accuracy:c?.accuracy,t:p?.timestamp},at);
     // Do not expose coordinates; distances are estimates from the matcher only.
     emit(result);
    },e=>{

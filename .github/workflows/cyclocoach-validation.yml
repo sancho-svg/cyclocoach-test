@@ -85,4 +85,4 @@ jobs:
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-gpx-replay.mjs
 
       - name: Vérifier R12C et acquisition GPS passive
-        run: node --input-type=module -e "import {runAcquisitionTests} from './banc-r12c-acquisition/tests.mjs'; const r=runAcquisitionTests(); console.log(JSON.stringify(r)); if(r.total!==18||r.passed!==r.total) process.exit(1);"
+        run: node --input-type=module -e "import {runAcquisitionTests} from './banc-r12c-acquisition/tests.mjs'; const r=runAcquisitionTests(); console.log(JSON.stringify(r)); if(r.total!==19||r.passed!==r.total) process.exit(1);"
