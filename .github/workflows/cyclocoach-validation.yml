@@ -5,6 +5,7 @@ on:
     paths:
       - 'banc-central/**'
       - 'banc-*/**'
+      - 'terrain-guide-*/**'
       - 'ci/**'
       - '.github/workflows/cyclocoach-validation.yml'
   workflow_dispatch:
@@ -27,3 +28,6 @@ jobs:
           "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install --with-deps chromium
       - name: Vérifier le banc central sur une base vierge
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-central.mjs
+
+      - name: Vérifier G3 sur capteurs fictifs
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-terrain.mjs
