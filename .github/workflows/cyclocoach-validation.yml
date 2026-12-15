@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R12D et cycle de vie GPS dans Chromium
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-gps-live.mjs
+
       - name: Vérifier le banc central sur une base vierge
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-central.mjs
 
@@ -87,5 +90,3 @@ jobs:
       - name: Vérifier R12C et acquisition GPS passive
         run: node --input-type=module -e "import {runAcquisitionTests} from './banc-r12c-acquisition/tests.mjs'; const r=runAcquisitionTests(); console.log(JSON.stringify(r)); if(r.total!==19||r.passed!==r.total) process.exit(1);"
 
-      - name: Vérifier R12D et cycle de vie GPS dans Chromium
-        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-gps-live.mjs
