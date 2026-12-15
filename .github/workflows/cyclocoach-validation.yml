@@ -1,0 +1,29 @@
+name: Validation automatique CycloCoach
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'banc-central/**'
+      - 'banc-*/**'
+      - 'ci/**'
+      - '.github/workflows/cyclocoach-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cyclocoach-validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Installer le navigateur de test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cyclocoach-ci" --no-audit --no-fund --save-exact playwright@1.56.1
+          "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Vérifier le banc central sur une base vierge
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-central.mjs
