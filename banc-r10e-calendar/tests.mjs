@@ -1,0 +1,34 @@
+import {qualifyDays} from './calendar.mjs';
+function runNewTests(){
+ const base='2026-12-15',date=i=>new Date(Date.parse(base+'T00:00:00Z')+(i-42)*86400000).toISOString().slice(0,10),src=['a'.repeat(64),'b'.repeat(64),'c'.repeat(64)];
+ const group=(load=30)=>({files:1,declaredTimerMs:3600000,qualifiedSeconds:3600,equivalentMinutes:load,coverage:100});
+ const full=()=>({reference:'archived-current-profile-retrospective',dayBasis:'activity-start-UTC',todayIncluded:true,series:Array.from({length:43},(_,i)=>({date:date(i),status:'activities-recorded',dayClosed:false,groups:{'road/strict':group()}}))});
+ const proof=(ranges=[{from:date(0),to:date(41)}])=>({schema:'R10E-explicit-calendar-v1',source:[...src],asOf:base,attestation:'all-training-recorded-in-utc-days',ranges});
+ const rest=(a,i)=>{a.series[i].status='unknown';a.series[i].groups={}};
+ const get=(a=full(),p=null)=>qualifyDays(a,src,p),reject=f=>{try{f();return false}catch{return true}};
+ const checks=[],check=(name,f)=>{try{checks.push({name,ok:f()===true})}catch(e){checks.push({name,ok:false,error:String(e.message)})}};
+ check('Sans confirmation : aucun repos ni moyenne présumés',()=>{let a=full();rest(a,0);let r=get(a);return r.rows[0].status==='unknown'&&r.recent.mean===null&&r.confirmedDays===0});
+ check('Confirmation groupée explicite des 42 jours passés',()=>{let r=get(full(),proof());return r.confirmedDays===42&&r.long.mean===30&&r.ratio===1});
+ check('Jour sans activité devient repos uniquement après confirmation',()=>{let a=full();rest(a,41);let r=get(a,proof());return r.rows[41].status==='confirmed-rest'&&r.rows[41].qualifiedLoad===0&&r.recent.mean===180/7});
+ check('Aujourd’hui jamais clôturé ni intégré aux moyennes',()=>get(full(),proof()).rows[42].status==='today-open');
+ check('Confirmation du jour courant refusée',()=>reject(()=>get(full(),proof([{from:date(42),to:date(42)}]))));
+ check('Date antérieure à la fenêtre refusée',()=>reject(()=>get(full(),proof([{from:'2026-01-01',to:date(0)}]))));
+ check('Période inversée refusée',()=>reject(()=>get(full(),proof([{from:date(2),to:date(1)}]))));
+ check('Périodes chevauchantes refusées',()=>reject(()=>get(full(),proof([{from:date(0),to:date(3)},{from:date(3),to:date(4)}]))));
+ check('Deux périodes disjointes admises',()=>get(full(),proof([{from:date(0),to:date(1)},{from:date(4),to:date(5)}])).confirmedDays===4);
+ check('Empreinte de source modifiée invalide la confirmation',()=>{let p=proof();p.source[0]='d'.repeat(64);return reject(()=>get(full(),p))});
+ check('Date de consultation modifiée invalide la confirmation',()=>{let p=proof();p.asOf=date(41);return reject(()=>get(full(),p))});
+ check('Attestation explicite obligatoire',()=>{let p=proof();delete p.attestation;return reject(()=>get(full(),p))});
+ check('Séance partielle : jour confirmé mais charge inconnue',()=>{let a=full();a.series[41].groups['road/strict']={...group(15),qualifiedSeconds:1800,coverage:50};let r=get(a,proof());return r.rows[41].status==='confirmed-incomplete-load'&&r.recent.mean===null&&r.rows[41].observedLoad===15});
+ check('Mode provisoire non promu malgré couverture intégrale',()=>{let a=full();a.series[41].groups={'indoor/provisional-interior':group()};return get(a,proof()).rows[41].qualifiedLoad===null});
+ check('Deux types stricts : charge observée additive',()=>{let a=full();a.series[41].groups['indoor/strict']=group(10);return get(a,proof()).rows[41].qualifiedLoad===40});
+ check('Charge absente non assimilée à zéro',()=>{let a=full();a.series[41].groups={'road/declared-only':{...group(),qualifiedSeconds:0,equivalentMinutes:null,coverage:0}};return get(a,proof()).rows[41].qualifiedLoad===null});
+ check('Couverture falsifiée refusée',()=>{let a=full();a.series[0].groups['road/strict'].coverage=99;return reject(()=>get(a,proof()))});
+ check('Charge hors bornes refusée',()=>{let a=full();a.series[0].groups['road/strict'].equivalentMinutes=61;return reject(()=>get(a,proof()))});
+ check('Jour incohérent refusé',()=>{let a=full();a.series[1].date=a.series[0].date;return reject(()=>get(a))});
+ check('Repos sur la référence : rapport absent',()=>{let a=full();for(let i=0;i<35;i++)rest(a,i);let r=get(a,proof());return r.baseline.mean===0&&r.ratio===null});
+ check('Aucune modification de source ou confirmation',()=>{let a=full(),p=proof(),before=JSON.stringify([a,p]);get(a,p);return JSON.stringify([a,p])===before});
+ check('Aucune estimation physiologique ni prescription ni persistance',()=>{let r=get(full(),proof());return !r.fitnessEstimated&&!r.fatigueEstimated&&!r.recoveryEstimated&&!r.activePrescription&&!r.persisted});
+ return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
+}
+export {runNewTests};
