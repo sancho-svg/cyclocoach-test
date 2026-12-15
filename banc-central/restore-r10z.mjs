@@ -9,13 +9,13 @@ export async function inspectMemoryBackup(state,text,{now=()=>Date.now(),active=
  ck(active()&&localDay(now())===state.date,'Lecture interrompue');
  const same=backupText(state.memory,at)===backupText(saved,at);
  const status=same?'identical':state.memory.revision===0&&state.memory.records.length===0&&saved.records.length>0?'eligible':'refused';
- return {status,records:saved.records.length,revision:saved.revision,expectedRevision:state.memory.revision,expectedCanonical:backupText(state.memory,at),date:state.date,activePrescription:false,persisted:false};
+ return {status,records:saved.records.length,revision:saved.revision,expectedRevision:state.memory.revision,expectedCanonical:backupText(state.memory,at),expectedSavedCanonical:backupText(saved,at),date:state.date,activePrescription:false,persisted:false};
 }
 export async function restoreMemory(state,text,ticket,{explicit=false,active=()=>true,now=()=>Date.now(),name=REAL}={}){
  ck(explicit===true&&active()&&ticket?.date===state.date&&localDay(now())===state.date,'Restauration non confirmée');
  const fresh=await inspectMemory(state,{active,now,name});
  const p=await inspectMemoryBackup(fresh,text,{active,now});
- ck(p.expectedRevision===ticket.expectedRevision&&p.expectedCanonical===ticket.expectedCanonical&&p.status===ticket.status&&p.revision===ticket.revision&&p.records===ticket.records&&['eligible','identical'].includes(p.status),'Prévisualisation périmée ou restauration refusée');
+ ck(p.expectedRevision===ticket.expectedRevision&&p.expectedCanonical===ticket.expectedCanonical&&p.expectedSavedCanonical===ticket.expectedSavedCanonical&&p.status===ticket.status&&p.revision===ticket.revision&&p.records===ticket.records&&['eligible','identical'].includes(p.status),'Prévisualisation périmée ou restauration refusée');
  const saved=await decodeBackup(text,now());ck(active(),'Restauration interrompue');
  const db=await openLedger(name);let written,after;
  const allowed=()=>active()&&localDay(now())===state.date;

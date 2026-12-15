@@ -6,3 +6,6 @@ R10V v2 : 7 références publiques vérifiées, 4 fiches scientifiques expérime
 
 
 R10Y v1 : raccordement de R10W et R10X au banc central. 834 contrôles attendus (763 + 21 + 30 + 20) et 204 ressources. Lecture locale du registre après réussite des contrôles et lecture de l'historique ; aperçu avec contexte et pistes descriptives, aucune prescription. Ajout volontaire d'une observation passée, correction du résultat/comparabilité, suppression volontaire, révision transactionnelle et relecture. Export privé explicite non chiffré, restauration déjà testée dans R10X mais pas encore exposée dans l'interface. Aucune donnée individuelle dans le diagnostic global (compte et révision seulement), aucune écriture FIT ou changement de grille. Les observations sont déclarées, non des effets causaux mesurés. Une observation par jour/piste/contexte. Android réel à valider. Ne pas effacer les données du site. G4 inchangé.
+
+
+R10Z v1 : restauration volontaire du registre depuis un fichier privé, vérification préalable, liaison à la version et au contenu exact des registres, refus d'écraser une mémoire différente, confirmation et relecture après transaction. 845 contrôles (834 + 11), 207 ressources. La restauration ne modifie ni FIT ni application active. G4 inchangé. Tests Android à réaliser. Le fichier privé reste non chiffré.

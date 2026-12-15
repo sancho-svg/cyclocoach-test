@@ -74,4 +74,51 @@ try{
  assert.equal(await page.evaluate(()=>navigator.onLine),false);
  console.log('Réouverture hors connexion : conforme.');
  await context.close();
+
+ // Deuxième contexte isolé : vrais FIT binaires synthétiques, aucune donnée utilisateur.
+ const populated=await browser.newContext({acceptDownloads:true,timezoneId:'Europe/Paris',locale:'fr-FR'});
+ const p=await populated.newPage(),popErrors=[];p.on('pageerror',e=>popErrors.push(String(e.message)));p.on('dialog',d=>d.accept());
+ await p.goto(url);await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await p.reload();
+ await p.waitForFunction(n=>document.querySelector('#cache')?.textContent.includes(n+'/'+n+' ressources vérifiées. Banc prêt.'),paths.length,{timeout:180000});
+ await p.evaluate(async()=>{
+  const {qualifiedFixture}=await import('../banc-r4p18/historique/a22v3--a09--qualified-fixtures.mjs');
+  const {describe}=await import('../banc-r8c2-preuves/sources.mjs');
+  const {auditSettings}=await import('../banc-r8e-parametres/settings.mjs');
+  const {seal,openDB,addCandidate}=await import('../banc-r8f2-stockage/storage.mjs');
+  const {openDB:openFits,append}=await import('../banc-r9k-storage/store.mjs');
+  const {crc32}=await import('../banc-r8b-sources/zip.mjs');
+  const start=Math.floor((Date.now()-631065600000-70*86400000)/1000),raw=new Uint8Array(qualifiedFixture({start})),second=new Blob([qualifiedFixture({start:start+864000})]),d=await describe(raw);
+  if(!d.reviewKey||d.kind!=='road')throw Error('Fixture FIT non qualifiée');
+  const settings=[{id:'profile',value:{rest:50,threshold:150,max:180}}],json=new Blob([JSON.stringify({format:'CycloCoach',version:1,rides:[],settings})]);
+  const name=new TextEncoder().encode('fixture.fit'),l=30+name.length+raw.length,c=46+name.length,z=new Uint8Array(l+c+22),v=new DataView(z.buffer),s16=(p,x)=>v.setUint16(p,x,true),s32=(p,x)=>v.setUint32(p,x,true),crc=crc32(raw);
+  s32(0,0x04034b50);s16(4,20);s32(14,crc);s32(18,raw.length);s32(22,raw.length);s16(26,name.length);z.set(name,30);z.set(raw,30+name.length);
+  s32(l,0x02014b50);s16(l+4,20);s16(l+6,20);s32(l+16,crc);s32(l+20,raw.length);s32(l+24,raw.length);s16(l+28,name.length);z.set(name,l+46);s32(l+c,0x06054b50);s16(l+c+8,1);s16(l+c+10,1);s32(l+c+12,c);s32(l+c+16,l);
+  const manifest={schema:'R8F-private-manifest-v1',activities:[{id:d.id,kind:d.kind,primary:{source:'coros',id:d.id},alternate:null,proof:'coros-only',reviewKey:d.reviewKey}],plan:{schema:'R8D-migration-plan-v1',planReviewable:true,reservations:0,overlappingEntries:0,unqualifiedIntervals:0,legacyOnly:0,plannedActivityEntries:1,typeCounts:{road:1,indoor:0,virtual:0,unknown:0},legacyFiles:0,corosFiles:1,paired:0,originalFilesRepresented:1,legacyIdsPreserved:0,additionalCoros:1},settingsAudit:auditSettings(settings)};
+  const bundle=await seal(json,new Blob([z]),manifest),db=await openDB();try{await addCandidate(db,bundle)}finally{db.close()}
+  const fits=await openFits(undefined,{create:true});try{await append(fits,bundle,[second])}finally{fits.close()}
+ });
+ await populated.setOffline(true);
+ await p.waitForFunction(()=>document.querySelector('#result')?.textContent.includes('Historique vérifié : 2 activités.'),undefined,{timeout:240000});
+ await p.locator('#calendarPanel').evaluate(e=>e.open=true);await p.locator('#allDays').click();await p.locator('#confirmDays').click();
+ await p.waitForFunction(()=>document.querySelector('#result')?.textContent.includes('42 journées confirmées.'),undefined,{timeout:30000});
+ await p.locator('details').filter({hasText:'Mémoire des observations du coach'}).evaluate(e=>e.open=true);
+ const trialDate=await p.locator('#trialDate').getAttribute('max');assert.ok(trialDate);
+ await p.locator('#trialDate').fill(trialDate);await p.locator('#trialAction').selectOption('cadence-conditions');await p.locator('#trialGoal').selectOption('cadence');await p.locator('#trialEnvironment').selectOption('road');await p.locator('#trialTerrain').selectOption('grade-5-6');await p.locator('#trialOutcome').selectOption('unchanged');await p.locator('#trialQuality').selectOption('comparable');await p.locator('#trialAdd').click();
+ await p.waitForFunction(()=>document.querySelector('#memoryStatus')?.textContent.includes('enregistrée et relue'),undefined,{timeout:30000});
+ async function preview(){for(const [k,v] of [['fatigue','low'],['legs','fresh'],['sleep','good'],['stress','low'],['health','usual'],['goal','cadence'],['environment','road'],['weather','safe'],['terrain','grade-5-6']])await p.locator('#'+k).selectOption(v);await p.locator('#currentFeel').check();await p.locator('#coachPreview').click();await p.waitForFunction(()=>document.querySelector('#coachResult')?.textContent.includes('Pistes issues de la mémoire'),undefined,{timeout:30000});return p.locator('#coachResult').textContent()}
+ const before=await preview();assert.ok(before.includes('Absence de bénéfice à réexaminer')&&before.indexOf('Comparer la cadence et le confort')<before.indexOf('Vérifier si les écarts'));
+ await p.locator('#trialSelect').selectOption({index:1});await p.locator('#trialOutcome').selectOption('improved');await p.locator('#trialCorrect').click();
+ await p.waitForFunction(()=>document.querySelector('#trialSelect')?.textContent.includes('Amélioration observée')&&!document.querySelector('#trialCorrect').disabled,undefined,{timeout:30000});
+ const after=await preview();assert.ok(after.includes('Résultat favorable observé')&&after.indexOf('Vérifier si les écarts')<after.indexOf('Comparer la cadence et le confort'));
+ const bp=p.waitForEvent('download');await p.locator('#trialBackup').click();const bdl=await bp,bytes=await readFile(await bdl.path());const saved=JSON.parse(bytes.toString('utf8'));assert.equal(saved.schema,'R10X-solutions-backup-v1');assert.equal(JSON.parse(saved.payload).records[0].outcome,'improved');
+ await p.reload();await p.waitForFunction(()=>document.querySelector('#result')?.textContent.includes('1 résultat(s) déclaré(s)'),undefined,{timeout:240000});
+ await p.locator('details').filter({hasText:'Mémoire des observations du coach'}).evaluate(e=>e.open=true);
+ await p.locator('#trialBackupFile').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:bytes});await p.locator('#trialCheckBackup').click();await p.waitForFunction(()=>document.querySelector('#memoryStatus')?.textContent.includes('Sauvegarde identique'),undefined,{timeout:30000});
+ await p.locator('#trialRestore').click();await p.waitForFunction(()=>document.querySelector('#memoryStatus')?.textContent.includes('registre relu'),undefined,{timeout:30000});
+ await p.locator('#trialSelect').selectOption({index:1});await p.locator('#trialRemove').click();await p.waitForFunction(()=>document.querySelector('#result')?.textContent.includes('0 résultat(s) déclaré(s)'),undefined,{timeout:30000});
+ await p.locator('#trialCheckBackup').click();await p.waitForFunction(()=>document.querySelector('#memoryStatus')?.textContent.includes('mémoire existante protégée'),undefined,{timeout:30000});assert.equal(await p.locator('#trialRestore').isDisabled(),true);
+ const dp=p.waitForEvent('download');await p.locator('#export').click();const result=JSON.parse(await readFile(await (await dp).path(),'utf8'));assert.equal(result.report.activities,2);assert.equal(result.report.solutionRecords,0);assert.equal(result.report.solutionRevision,3);assert.equal(result.report.solutionValuesExported,false);assert.equal(result.report.privateValuesExported,false);assert.equal(result.report.activePrescription,false);assert.ok(!JSON.stringify(result.report).includes('fixture-trial')&&!JSON.stringify(result.report).includes('cadence-conditions'));assert.deepEqual(popErrors,[]);
+ console.log('Banc central peuplé : deux FIT synthétiques, calendrier, aperçu, ajout, correction, sauvegarde, réouverture, restauration identique, suppression, refus écrasement et confidentialité conformes.');
+ await populated.close();
+
 }finally{await browser?.close();await new Promise(ok=>server.close(ok))}

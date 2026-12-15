@@ -16,6 +16,7 @@ export async function runRestoreTests(){
  try{
  let a=await inspectMemory(base(),opt),ticket=await inspectMemoryBackup(a,text,opt);
  await check('R10Z IDB : aucune restauration sans accord',async()=>await reject(()=>restoreMemory(a,text,ticket,opt))&&(await inspectMemory(base(),opt)).memory.revision===0);
+ await check('R10Z IDB : fichier différent même nombre et révision refusé',async()=>{const l=addTrial(emptyLedger(),{explicit:true,expectedRevision:0,record:{...record,outcome:'worse'}},now),other=await encodeBackup(l,now);return await reject(()=>restoreMemory(a,other,ticket,{...opt,explicit:true}))&&(await inspectMemory(base(),opt)).memory.revision===0});
  await check('R10Z IDB : restauration réelle et relecture',async()=>{a=await restoreMemory(a,text,ticket,{...opt,explicit:true});return a.memory.revision===1&&a.memory.records[0].id===record.id&&a.report.solutionValuesExported===false});
  await check('R10Z IDB : répétition identique sans écriture',async()=>{let p=await inspectMemoryBackup(a,text,opt),b=await restoreMemory(a,text,p,{...opt,explicit:true});return b.memory.revision===a.memory.revision});
  await check('R10Z IDB : ancien ticket refusé après correction',async()=>{let p=await inspectMemoryBackup(a,text,opt);a=await writeMemory(a,{action:'correct',id:record.id,outcome:'unchanged',quality:'comparable',expectedRevision:1,explicit:true},opt);return await reject(()=>restoreMemory(a,text,p,{...opt,explicit:true}))&&(await inspectMemory(base(),opt)).memory.records[0].outcome==='unchanged'});
