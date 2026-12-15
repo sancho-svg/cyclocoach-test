@@ -1,0 +1,1 @@
+R9F : génération immuable isolée, un ajout FIT après prévisualisation R9E. 256 contrôles (246 antérieurs + 10 nouveaux), 73 ressources. Aucun changement de R8F2, G2, plan actif, ni apprentissage. Vérifier transaction et relecture sur Android hors ligne. Une seule génération ; extension multi-génération et intégration ultérieures.
