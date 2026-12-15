@@ -80,3 +80,6 @@ try{
  console.log('G3 navigateur : cache 8/8, blocage en ligne, refus sans associations, acquisition fictive simultanée, diagnostic, réouverture et récupération hors connexion conformes.');
  await ctx.close();
 }finally{await browser?.close();await new Promise(ok=>server.close(ok))}
+
+import {runG3ReviewTests} from '../audit-terrain-g3/tests.mjs';
+const reviewTests=await runG3ReviewTests();assert.equal(reviewTests.passed,reviewTests.total,JSON.stringify(reviewTests.checks.filter(c=>!c.ok)));assert.equal(reviewTests.total,14);console.log('G3 analyse apres sortie : '+reviewTests.passed+'/'+reviewTests.total+' ; FIT fictif CRC verifie.');
