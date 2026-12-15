@@ -31,3 +31,6 @@ jobs:
 
       - name: Vérifier G3 sur capteurs fictifs
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-terrain.mjs
+
+      - name: Vérifier G4 et observation silencieuse
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-terrain-g4.mjs
