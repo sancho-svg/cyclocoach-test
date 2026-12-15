@@ -34,6 +34,15 @@ let browser;try{
  const live=await exportReport();assert.equal(live.live.callbacks,3);assert.equal(live.live.matching.confirmed,1);assert.equal(live.bankStop,'user-stop');assert.equal(live.live.running,false);assert.equal(live.live.gpsAccuracyValidated,false);
  await p.evaluate(()=>fixtureGPS.emit(4));assert.deepEqual(await p.evaluate(()=>fixtureGPS.counts()),{cleared:1,starts:1});
  assert.equal((await exportReport()).live.callbacks,3);
+ await p.locator('#replay').click();await p.waitForFunction(()=>!document.querySelector('#liveStart').disabled);
+ await p.locator('#liveStart').click();await p.evaluate(()=>fixtureGPS.emit(0));
+ await ctx.setOffline(false);await p.waitForFunction(()=>navigator.onLine&&document.querySelector('#liveStatus').textContent.includes('GPS arrêté')&&!document.querySelector('#export').disabled);
+ const interrupted=await exportReport();assert.equal(interrupted.live.running,false);assert.equal(interrupted.live.stopReason,'conditions-changed');assert.equal(interrupted.interrupted,true);assert.equal(interrupted.networkAtEnd,true);
+ await p.evaluate(()=>fixtureGPS.emit(2));assert.equal((await exportReport()).live.callbacks,1);
+ await ctx.setOffline(true);await p.waitForFunction(()=>!document.querySelector('#replay').disabled);
+ await p.locator('#replay').click();await p.waitForFunction(()=>!document.querySelector('#liveStart').disabled);
+ await p.locator('#liveStart').click();await p.evaluate(()=>fixtureGPS.fail());await p.waitForFunction(()=>document.querySelector('#liveStatus').textContent.includes('Permission refusée')&&!document.querySelector('#export').disabled);
+ const denied=await exportReport();assert.equal(denied.live.stopReason,'permission-denied');assert.equal(denied.live.permissionErrors,1);assert.equal(denied.live.running,false);assert.ok(!JSON.stringify(denied).includes('raw-private'));
  const bad=xml.replace('</trkseg>','</trkseg><trkseg><trkpt lat="49" lon="0.203"/><trkpt lat="49" lon="0.204"/></trkseg>');
  await p.locator('#file').setInputFiles({name:'multi.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(bad)});await p.waitForFunction(()=>!document.querySelector('#replay').disabled);await p.locator('#replay').click();await p.waitForFunction(()=>document.querySelector('#result').textContent.includes('Trace non admissible')&&!document.querySelector('#export').disabled);assert.equal((await exportReport()).traceStatus,'replay-refused');
  await ctx.setOffline(false);await p.waitForFunction(()=>navigator.onLine);assert.equal((await exportReport()).networkAtEnd,false);

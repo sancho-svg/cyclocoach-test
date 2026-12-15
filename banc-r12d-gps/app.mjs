@@ -4,14 +4,14 @@ import {replayTrace} from '../banc-r12b-gpx/replay.mjs';
 import {runReplayTests} from '../banc-r12b-gpx/tests.mjs';
 import {createAcquisition} from '../banc-r12c-acquisition/acquisition.mjs';
 import {runAcquisitionTests} from '../banc-r12c-acquisition/tests.mjs';
-const $=id=>document.getElementById(id),VERSION='R12D-v1',N=9,EXPECTED=47;
+const $=id=>document.getElementById(id),VERSION='R12D-v2',N=9,EXPECTED=47;
 let cache=null,tests=null,bytes=null,parsed=null,digest=null,replay=null,traceStatus='not-selected',busy=false,invalid=false,last=null,acq=null,live=null,bankStop=null,timer=null,liveStartedAt=null;
 const ready=()=>cache?.ok&&cache.version===VERSION&&cache.passed===N&&cache.total===N;
 const safe=()=>ready()&&!navigator.onLine&&!document.hidden&&!invalid;
 const passed=()=>tests?.passed===EXPECTED&&tests.total===EXPECTED;
 const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
 function buttons(){const running=acq?.summary().running===true,ok=safe()&&!busy&&!running;$('run').disabled=!ok||passed();$('file').disabled=!ok||!passed();$('item').disabled=!ok||!parsed;$('replay').disabled=!ok||!parsed||!passed();$('export').disabled=busy||running||!last||document.hidden;$('liveStart').disabled=!ok||!passed()||traceStatus!=='replay-complete'||!navigator.geolocation||!!acq;$('liveStop').disabled=!running}
-function snapshot(){if(!ready()||!tests)return;last={version:VERSION,cache,tests,traceStatus,replay,live,bankStop,networkAtEnd:navigator.onLine,interrupted:invalid,originalFileModified:false,coordinatesExported:false,routeGuidanceActive:false,gpsAccuracyValidated:false}}
+function snapshot(){if(!ready()||!tests)return;last={version:VERSION,cache,tests,traceStatus,replay,live,bankStop,networkAtEnd:navigator.onLine,interrupted:invalid||live?.stopReason==='conditions-changed',originalFileModified:false,coordinatesExported:false,routeGuidanceActive:false,gpsAccuracyValidated:false}}
 async function run(){if(!safe()||busy||passed())return;busy=true;buttons();try{const checks=[...runMatchingTests().checks,...runReplayTests().checks,...runAcquisitionTests().checks];tests={checks,passed:checks.filter(c=>c.ok===true).length,total:checks.length};$('status').textContent=tests.passed+'/'+tests.total+' contrôles réussis.';$('phase').textContent=passed()?'Contrôles terminés. Choisis éventuellement un GPX existant, ou exporte le diagnostic.':'Échec : aucun replay réel autorisé.';snapshot()}finally{busy=false;buttons()}}
 $('reload').onclick=()=>location.reload();$('run').onclick=run;
 $('file').onchange=async()=>{if(!safe()||busy||acq?.summary().running||!passed())return;clearLive();const f=$('file').files[0];bytes=null;parsed=null;digest=null;replay=null;traceStatus='not-selected';$('item').replaceChildren();$('result').textContent='Aucune trace choisie.';if(!f){snapshot();buttons();return}busy=true;buttons();try{if(f.size<=0||f.size>MAX_BYTES)throw Error('Taille non admissible');const b=new Uint8Array(await f.arrayBuffer());if(!safe())throw Error('Interruption');const h=await sha(b),p=parseGPX(b);if(!safe()||await sha(b)!==h)throw Error('Lecture non confirmée');bytes=b;parsed=p;digest=h;traceStatus='parsed';for(let i=0;i<p.items.length;i++){const x=p.items[i],o=document.createElement('option');o.value=String(i);o.textContent=(x.type==='trace'?'Trace':'Itinéraire')+' '+(i+1)+(x.name?' — '+x.name:'');$('item').append(o)}$('result').textContent='GPX lu sans écriture. Choisis la trace puis lance le replay fictif.'}catch{traceStatus='parse-refused';$('result').textContent='GPX non admissible ou lecture interrompue ; original inchangé.'}finally{snapshot();busy=false;buttons()}};
@@ -44,7 +44,7 @@ $('liveStart').onclick=()=>{
  }catch{if(acq?.summary().running)stopLive('start-error');$('liveStatus').textContent='Démarrage GPS non confirmé.';snapshot();buttons()}
 };
 $('liveStop').onclick=()=>stopLive('user-stop');
-$('export').onclick=()=>{if(!last||busy||document.hidden)return;const d={...last,exportedOnline:navigator.onLine},u=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='diagnostic-R12D.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+$('export').onclick=()=>{if(!last||busy||acq?.summary().running||document.hidden)return;const d={...last,exportedOnline:navigator.onLine},u=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='diagnostic-R12D.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
 function invalidate(){if(acq?.summary().running)stopLive('conditions-changed',true);if(busy)invalid=true;buttons();$('phase').textContent='Conditions modifiées. Dernier diagnostic conservé tant que la page reste ouverte.'}
 window.addEventListener('online',invalidate);window.addEventListener('offline',()=>{buttons();if(!tests)run()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&(busy||acq?.summary().running))invalidate();else buttons()});
 window.addEventListener('pagehide',()=>stopLive('page-hidden',true));
