@@ -7,7 +7,7 @@ export function scenarioView(s,input,now){
  }catch{return {lines:['Scénario de durée indisponible ; décision de prudence inchangée.'],report:{durationScenarioEvaluated:false,durationScenarioAvailable:false,scenarioPhaseTotalsValid:false,individualDurationPrescribed:false,privateDurationValuesExported:false}}}
 }
 export function captureDiagnostic(data){
- if(!data||data.version!=='central-r11r-v1'||!data.simulation||!data.cache?.ok||typeof data.networkAtEnd!=='boolean'||typeof data.interrupted!=='boolean')return null;
+ if(!data||data.version!=='central-r11r-v2'||!data.simulation||!data.cache?.ok||typeof data.networkAtEnd!=='boolean'||typeof data.interrupted!=='boolean')return null;
  return JSON.parse(JSON.stringify(data));
 }
 export function exportDiagnostic(snapshot,online){
@@ -16,7 +16,7 @@ export function exportDiagnostic(snapshot,online){
 }
 export function runBridgeMTests(){
  const checks=[],check=(name,f)=>{try{checks.push({name,ok:f()===true})}catch{checks.push({name,ok:false})}};
- const data=()=>({version:'central-r11r-v1',cache:{ok:true},simulation:{passed:939},report:{activities:156},refusal:null,trace:{stage:'complete'},networkAtEnd:false,interrupted:false});
+ const data=()=>({version:'central-r11r-v2',cache:{ok:true},simulation:{passed:939},report:{activities:156},refusal:null,trace:{stage:'complete'},networkAtEnd:false,interrupted:false});
  check('R11M : dernier résultat indépendant du contexte mutable',()=>{let x=data(),s=captureDiagnostic(x);x.report.activities=0;return s.report.activities===156});
  check('R11M : export après reconnexion sans falsifier le réseau initial',()=>{let r=exportDiagnostic(captureDiagnostic(data()),true);return r.exportedOnline===true&&r.networkAtEnd===false&&!r.liveContextRevalidatedAtExport});
  check('R11M : refus initial et trace conservés',()=>{let x=data();x.report=null;x.refusal='refused';x.trace.stage='group-read';let y=exportDiagnostic(captureDiagnostic(x),true);return y.report===null&&y.refusal==='refused'&&y.trace.stage==='group-read'});
