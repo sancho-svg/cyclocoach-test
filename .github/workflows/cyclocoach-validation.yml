@@ -56,3 +56,6 @@ jobs:
 
       - name: Vérifier R11D et sonder le service public
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-research-d.mjs
+
+      - name: Vérifier R11E et séparation des preuves
+        run: node --input-type=module -e "import {runScreeningTests} from './banc-r11e-evaluation/tests.mjs'; const r=runScreeningTests(); console.log(JSON.stringify(r)); if(r.total!==21||r.passed!==r.total) process.exit(1);"

@@ -1,0 +1,35 @@
+import {normalizeMetadata} from '../banc-r11a-recherche/research.mjs';
+import {emptyLibrary,savePage} from '../banc-r11a-recherche/library.mjs';
+import {collectCandidates,assess,synthesisPreview,identityFor} from './screening.mjs';
+const now=Date.parse('2026-12-15T12:00:00Z');
+const raw=(id='28095074',title='Synthetic article')=>({source:'MED',id,title,pubYear:'2017'});
+const page=(topic='cadence',rows=[raw(),raw('24550843','Second synthetic article')])=>({...normalizeMetadata({hitCount:rows.length,resultList:{result:rows}},2026),topic,personalDataIncludedInQuery:false});
+const save=(l,p)=>savePage(l,{page:p,explicit:true,expectedRevision:l.revision,fetchedAt:now},now);
+const lib=()=>save(emptyLibrary(),page());
+const note=(l=lib(),x={})=>({pmid:'28095074',identity:identityFor(l,'28095074',now),topic:'cadence',explicit:true,reviewer:'manual-declaration',reviewedAt:now,access:'full-text',integrity:'no-notice-found',design:'randomized-trial',population:'masters-cyclists',relevance:'direct',methods:'adequate-for-question',outcome:'positive',applicability:'potential',summary:'Synthetic declaration only.',uncertainty:'Synthetic limitation.',...x});
+export function runScreeningTests(){
+ const checks=[],check=(name,f)=>{try{checks.push({name,ok:f()===true})}catch(e){checks.push({name,ok:false,error:String(e.message)})}},reject=f=>{try{f();return false}catch{return true}};
+ const a=x=>{let l=lib();return assess(l,note(l,x),now)};
+ check('R11E : métadonnées seules jamais évaluées',()=>collectCandidates(lib(),now).metadataOnly&&collectCandidates(lib(),now).candidates.length===2);
+ check('R11E : même PMID sur deux thèmes regroupé',()=>{let l=save(lib(),page('masters'));return collectCandidates(l,now).candidates.every(x=>x.topics.length===2)});
+ check('R11E : identité contradictoire entre thèmes isolée',()=>{let l=save(lib(),page('masters',[raw('28095074','Different')]));let r=collectCandidates(l,now);return r.conflicts.includes('28095074')&&r.candidates.length===1});
+ check('R11E : titre seul insuffisant',()=>a({access:'title-only'}).state==='incomplete');
+ check('R11E : résumé seul insuffisant pour synthèse',()=>a({access:'abstract'}).state==='incomplete');
+ check('R11E : article rétracté mis en quarantaine',()=>a({integrity:'retracted'}).state==='quarantined');
+ check('R11E : expression de préoccupation mise en quarantaine',()=>a({integrity:'expression-of-concern'}).state==='quarantined');
+ check('R11E : correction ou statut inconnu à revoir',()=>['corrected','unknown'].every(integrity=>a({integrity}).state==='incomplete'));
+ check('R11E : population indirecte signalée',()=>a({population:'other-athletes'}).state==='limited');
+ check('R11E : limites méthodologiques graves signalées',()=>a({methods:'serious-limitations'}).state==='limited');
+ check('R11E : sujet hors périmètre exclu',()=>a({relevance:'not-relevant'}).state==='excluded');
+ check('R11E : information manquante non imputée',()=>a({design:'unknown'}).state==='incomplete');
+ check('R11E : déclaration complète ne vaut pas validation scientifique',()=>{let r=a({});return r.state==='ready-for-human-synthesis'&&!r.independentlyVerified&&!r.scientificReviewCompleted&&!r.certaintyRated&&!r.activePrescription&&!r.changeGrid});
+ check('R11E : confirmation obligatoire',()=>reject(()=>a({explicit:false})));
+ check('R11E : texte et limites nécessaires',()=>reject(()=>a({uncertainty:''}))&&reject(()=>a({summary:'<script>'})));
+ check('R11E : référence ou date modifiée refusée',()=>reject(()=>a({identity:'wrong'}))&&reject(()=>a({reviewedAt:now+1})));
+ check('R11E : résultats divergents conservés, pas de moyenne inventée',()=>{let l=lib(),n=note(l),m=note(l,{pmid:'24550843',identity:identityFor(l,'24550843',now),outcome:'negative'}),r=synthesisPreview(l,[n,m],'cadence',now);return r.divergenceToReview&&r.declaredDirections.length===2&&r.pooledEffect===null&&!r.activePrescription});
+ check('R11E : résultat mixte appelle réexamen',()=>synthesisPreview(lib(),[note(lib(),{outcome:'mixed'})],'cadence',now).divergenceToReview);
+ check('R11E : double comptage refusé',()=>{let l=lib(),n=note(l);return reject(()=>synthesisPreview(l,[n,n],'cadence',now))});
+ check('R11E : notes hors thème refusées',()=>reject(()=>synthesisPreview(lib(),[note()],'masters',now)));
+ check('R11E : aucun changement de bibliothèque ou de notes',()=>{let l=lib(),n=note(l),before=JSON.stringify([l,n]);assess(l,n,now);return before===JSON.stringify([l,n])});
+ return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
+}
