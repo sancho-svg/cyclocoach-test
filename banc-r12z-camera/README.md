@@ -1,0 +1,1 @@
+R12Z : transformation expérimentale de coordonnées locales en mètres vers l'écran, cap réel en haut. 16 tests synthétiques. Ne charge pas de carte réelle et ne valide pas le GPS terrain. R12Y : correction de l'émulation portrait Chromium (type écran explicite, dimensions écran et attente mode hors connexion), sans modification du banc téléphone.
