@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R15O, rapprochement des budgets du jour et récupération
+        run: node --input-type=module -e "import {runTests} from './banc-r15o-reconciliation/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==12) process.exit(1);"
+
       - name: Vérifier R15N, qualification chronologique simulée
         run: node --input-type=module -e "import {runTests} from './banc-r15n-chronologie/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==15||r.passed!==15) process.exit(1);"
 
