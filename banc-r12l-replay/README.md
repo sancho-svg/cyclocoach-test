@@ -1,0 +1,1 @@
+R12L-v1 : 56 contrôles, 13 ressources, audit de couverture avant simulation. Les traces peu détaillées ou discontinues restent analysables géométriquement sans raccord inventé. Aucune navigation réelle ni export de coordonnées. R12K et anciens bancs inchangés.
