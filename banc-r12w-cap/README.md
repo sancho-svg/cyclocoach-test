@@ -1,0 +1,1 @@
+Adaptateur indépendant de présentation du cap réel. 10 tests synthétiques; aucune position personnelle, aucun GPS réel ni navigation active. Les seuils de vitesse/précision/fraîcheur sont expérimentaux. Pas de cap de secours inventé. Intégration et validation terrain nécessaires.
