@@ -1,4 +1,4 @@
-import {examineConsecutiveDays} from './spacing.mjs';
+import {examineConsecutiveDays} from '../banc-r15q-espacement-adaptatif/spacing.mjs';
 import {input,journal} from '../banc-r14m-reservation/fixtures.mjs';
 import {fixture} from '../banc-r14e-synthese-forme/load-fixture.mjs';
 import {setAvailability} from '../banc-r11n-disponibilites/availability.mjs';
