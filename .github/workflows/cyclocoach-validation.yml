@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R13U, progression commune et candidats routiers intégrés
+        run: node --input-type=module -e "import {runTests} from './banc-r13u-integration-route/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==22||r.passed!==22) process.exit(1);"
+
       - name: Vérifier R13T, manoeuvres sur le référentiel longitudinal commun
         run: node --input-type=module -e "import {runTests} from './banc-r13t-referentiel-route/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==14||r.passed!==14) process.exit(1);"
 
