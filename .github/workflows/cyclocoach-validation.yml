@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R14V, fiche manuelle des zones COROS
+        run: node --input-type=module -e "import {runTests} from './banc-r14v-zones-coros/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==17||r.passed!==17) process.exit(1);"
+
       - name: Vérifier R14U, évolution des références cardiaques
         run: node --input-type=module -e "import {runTests} from './banc-r14u-references-cardiaques/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==17||r.passed!==17) process.exit(1);"
 
