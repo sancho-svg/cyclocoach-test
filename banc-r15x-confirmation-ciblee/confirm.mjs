@@ -30,8 +30,8 @@ function openExisting(){
  r.onsuccess=()=>{if(failed){r.result.close();return}r.result.onversionchange=()=>r.result.close();ok(r.result)};
  });
 }
-function commitExisting(db,calendar,cmd,now,active){
- ck(db.name===REAL,'unexpected-database');
+function commitExisting(db,calendar,cmd,now,active,fixture=false){
+ ck(fixture?/^cyclocoach-r15x-fixture-[A-Za-z0-9_-]{1,60}$/.test(db.name):db.name===REAL,'unexpected-database');
  return new Promise((ok,no)=>{const tx=db.transaction('ledger','readwrite'),st=tx.objectStore('ledger'),r=st.get('head');let next;
  tx.oncomplete=()=>ok(next);tx.onabort=tx.onerror=()=>no(Error('confirmation-aborted'));
  r.onsuccess=()=>{try{ck(active(),'interrupted');const old=checkLedger(r.result??emptyLedger());next=addConfirmations(old,calendar,cmd,now);ck(active(),'interrupted');st.put(next,'head')}catch{tx.abort()}};
@@ -53,3 +53,5 @@ export async function confirmRecentLocal(calendar,cmd,{active=()=>true,progress=
  }catch{return {committed:true,postWriteVerified:false,calendar:null,activePrescription:false}}
 }
 export function publicSummary(p){return {schema:p.schema,confirmedDays:p.confirmedDays,unknownDays:p.unknownDays,recentSelectable:p.rows.filter(r=>r.selectable).length,automaticConfirmation:false,activePrescription:false,privateValuesExported:false}}
+
+export function commitFixture(db,calendar,cmd,now,{active=()=>true}={}){return commitExisting(db,calendar,cmd,now,active,true)}
