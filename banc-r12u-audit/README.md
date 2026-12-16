@@ -1,0 +1,1 @@
+R12U : quatre zones publiques fixes avec reprise, cache individuel, fusion contrôlée sans conflit, motifs HTTP/timeout distincts. Aucune carte partielle utilisable. 57 contrôles attendus, 20 ressources. Les 49 contrôles R12T restent inchangés. Aucun GPX privé publié. Délais réels non garantis.
