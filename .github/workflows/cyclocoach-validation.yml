@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R12X, observation du cap et écran hors connexion
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-cap-screen.mjs
+
       - name: Vérifier R12W, cap réel indépendant du parcours
         run: node --input-type=module -e "import {runCourseTests} from './banc-r12w-cap/tests.mjs'; const r=runCourseTests(); console.log(JSON.stringify(r)); if(r.total!==10||r.passed!==10) process.exit(1);"
 
