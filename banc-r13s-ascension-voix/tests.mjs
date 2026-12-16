@@ -1,0 +1,30 @@
+import {createUnifiedRehearsal} from './unified.mjs';
+import {DISTANCE_BASIS} from '../banc-r13p-profil-ascension/profile.mjs';
+export function runTests(){
+ const checks=[],test=(name,fn)=>{let ok=false;try{ok=fn()===true}catch{}checks.push({name,ok})};
+ const p=(m,ele)=>({lat:49+m/111194.9266,lon:.2,ele});
+ const trace=()=>({type:'trace',segments:[Array.from({length:21},(_,i)=>p(i*50,i<4?40:i<=16?40+(i-4)*3:76))]});
+ const policy=(m,s,playing)=>{const n=s.navigationCandidate;return !!(n&&n.origin==='C45-local-road-nodes-simulation'&&m.eventId===n.eventId&&m.routeRevision===n.routeRevision&&Math.abs(m.distanceM-n.distanceM)<=25&&(playing||s.t-m.t<=3))};
+ const context={mode:'simulation',routeKey:'demo',prescriptionId:'p1',roadPolicy:policy},fresh=()=>createUnifiedRehearsal(trace(),context);
+ const fix=(m,t)=>({...p(m,0),t,accuracy:2,speed:8}),target=t=>({routeKey:'demo',prescriptionId:'p1',current:true,at:t,range:{low:89,high:91}});
+ const clear=t=>({routeRevision:'demo',distanceBasis:DISTANCE_BASIS,qualified:true,at:t,state:'clear'});
+ const road=t=>({...clear(t),state:'hold',candidate:{type:'navigation',origin:'C45-local-road-nodes-simulation',routeRevision:'demo',eventId:'junction-approche',text:'Dans 40 mètres, à gauche.',distanceM:40,stage:'approche'}});
+ const step=(m,x,t,r=clear(t),options={})=>m.update(fix(x,t),t,target(t),r,options);
+ const feed=(m,end=160,make=clear)=>{for(let x=0,t=1000;x<=end;x+=8,t+=1000)step(m,x,t,make(t,x));};
+ test('vraie progression simulée génère annonce unique',()=>{const m=fresh();feed(m);const a=m.take();return a?.text==='Montée à venir.'&&m.finish(a,'ended').completed&&m.summary().ascentOffered===1&&m.take()===null});
+ test('route inconnue interdit annonce',()=>{const m=fresh();feed(m,176,()=>null);return m.take()===null&&m.summary().ascentOffered===0});
+ test('distance de référence différente interdit annonce',()=>{const m=fresh();feed(m,176,t=>({...clear(t),distanceBasis:'other'}));return m.take()===null});
+ test('évaluation routière périmée interdit annonce',()=>{const m=fresh();feed(m,176,t=>({...clear(t),at:t-5000}));return m.take()===null});
+ test('virage prioritaire dès approche',()=>{const m=fresh();feed(m,160,(t,x)=>x>=152?road(t):clear(t));const a=m.take();return a?.eventId==='junction-approche'&&m.summary().ascentOffered===0});
+ test('instruction expirée jamais rejouée',()=>{const m=fresh();feed(m,160,t=>road(t));return m.take()===null&&m.summary().roadOffered===1&&m.summary().ascentOffered===0});
+ test('virage annule montée en attente',()=>{const m=fresh();feed(m,152);step(m,160,21000,road(21000));const a=m.take();return a?.eventId==='junction-approche'});
+ test('virage annule lecture virtuelle en cours',()=>{const m=fresh();feed(m,160);const a=m.take();if(a?.text!=='Montée à venir.')return false;step(m,168,22000,road(22000));return m.voiceStatus().cancelRequested&&m.finish(a,'cancelled').completed===false&&m.take()?.eventId==='junction-approche'});
+ test('mode silencieux',()=>{const m=fresh();for(let x=0,t=1000;x<=176;x+=8,t+=1000)step(m,x,t,clear(t),{voiceMode:'silencieux'});return !m.take()});
+ test('perte de position retire ascension et annule annonce',()=>{const m=fresh();feed(m,160);const a=m.take();if(!a)return false;m.update({...fix(168,22000),lon:.25},22000,target(22000),clear(22000));return m.voiceStatus().cancelRequested&&m.finish(a,'ended').completed===false});
+ test('pause et reprise ne rejouent pas annonce',()=>{const m=fresh();feed(m,160);const a=m.take();if(!a)return false;m.suspend();m.finish(a,'cancelled');m.resume();step(m,168,22000);return m.take()===null});
+ test('sommet et affichage cohérents',()=>{const m=fresh();let active=false,last;for(let x=0,t=1000;x<=1000;x+=8,t+=1000){last=step(m,x,t);active||=last.mode==='ascent'}return active&&last.mode==='map'&&m.summary().ascentFrames>0});
+ test('aucun audio réel ni coordonnées dans le rapport',()=>{const m=fresh();feed(m);const a=m.take();if(a)m.finish(a,'ended');const s=m.summary(),j=JSON.stringify(s);return !s.voiceSent&&!s.realAudioEnabled&&!s.coordinatesExported&&!j.includes('"lat"')&&!j.includes('"lon"')});
+ test('arrêt interdit relance',()=>{const m=fresh();m.stop();try{step(m,0,1000);return false}catch{return m.take()===null}});
+ test('mode réel refusé',()=>{try{createUnifiedRehearsal(trace(),{...context,mode:'live'});return false}catch{return true}});
+ return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
+}
