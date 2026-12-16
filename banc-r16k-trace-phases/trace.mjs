@@ -36,7 +36,7 @@ export async function previewTraceBoundSettlement(args){
  if(!trace.qualifiedInFixture)return {schema:'R16K-trace-settlement-v1',status:'review-required',trace,next:null,simulation:true,realHistoryUpdated:false,activePrescription:false};
  // Do not accept the caller's phaseHistoryVerified flag: derive fixture-only
  // qualification here. All other outcome and provenance checks stay in R16J/R14W.
- const r=await previewBinarySettlement({...args,raw:bytes,outcome:{...args.outcome,phaseHistoryVerified:true}});
+ const r=await previewBinarySettlement({...args,raw:bytes,outcome:{...args.outcome,phaseHistoryVerified:args.outcome?.phaseHistoryVerified!==false}});
  return {schema:'R16K-trace-settlement-v1',status:r.status,trace,settlement:r,next:r.next,simulation:true,realHistoryUpdated:false,activePrescription:false};
 }
 export function publicSummary(r){return {schema:r.schema,status:r.status,traceQualifiedInFixture:r.trace.qualifiedInFixture,traceReason:r.trace.reason,realClockProof:false,realProtocolProof:false,realHistoryUpdated:false,activePrescription:false,privateValuesExported:false,simulation:true}}
