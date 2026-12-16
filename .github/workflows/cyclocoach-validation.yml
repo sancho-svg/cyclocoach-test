@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R14A, rendez-vous guidés et FTP automatiques
+        run: node --input-type=module -e "import {runTests} from './banc-r14a-rendez-vous/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==23||r.passed!==23) process.exit(1);"
+
       - name: Vérifier R13V, hydratation indépendante du suivi routier
         run: node --input-type=module -e "import {runTests} from './banc-r13v-hydratation-degradee/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==12) process.exit(1);"
 

@@ -1,0 +1,34 @@
+import {emptyLedger,sixMonthsAfter,previewAppointments,recordOutcome} from './appointments.mjs';
+export function runTests(){
+ const checks=[],test=(name,fn)=>{let ok=false;try{ok=fn()===true}catch{}checks.push({name,ok})};
+ const reject=f=>{try{f();return false}catch{return true}};
+ const context={schema:'R10R-training-context-v1',activePrescription:false,caution:'no-reported-alert'};
+ const plan=(today,dates=[today])=>({schema:'R11Q-planning-preview-v1',asOf:today,activePrescription:false,plannedSlots:dates.length,rows:dates.map(date=>({date,slot:'candidate',status:'available',editable:true,requiresDayReview:true}))});
+ const base=()=>emptyLedger({historyVerified:true,lastAssessment:{date:'2026-07-01',kind:'power-derived'}});
+ const run=(l=base(),today='2026-12-16',dates=[today],extra={},c=context)=>previewAppointments(l,plan(today,dates),c,{today,expectedRevision:l.revision,...extra});
+ const act=(l,action,date='2026-12-16',extra={})=>recordOutcome(l,{expectedRevision:l.revision,month:date.slice(0,7),date,action,...extra});
+ test('une séance mensuelle remplace un créneau',()=>{const r=run();return r.summary.appointment==='guided'&&r.summary.additionalSlots===0&&r.rows[0].appointment.replacesOrdinarySlot});
+ test('initiative coach, aucune prescription sportive',()=>{const r=run();return r.rows[0].appointment.origin==='coach'&&!r.summary.activePrescription&&!r.summary.exerciseClearance&&r.rows[0].appointment.protocol===null});
+ test('pas de doublon après recalcul',()=>{const a=run(),b=run(a.ledger);return b.ledger.revision===a.ledger.revision&&b.ledger.months.length===1});
+ test('changement de mois ne cumule pas les séances manquées',()=>{const a=run(),b=run(a.ledger,'2027-01-03');return b.ledger.months.length===2&&b.rows.filter(r=>r.appointment).length===1});
+ test('FTP à six mois remplace guidée',()=>run(base(),'2027-01-01',undefined,{assessmentReady:true}).summary.appointment==='ftp-review');
+ test('FTP non anticipée',()=>run(base(),'2026-12-16',undefined,{assessmentReady:true}).summary.appointment==='guided');
+ test('date civile fin de mois et année bissextile',()=>sixMonthsAfter('2026-08-31')==='2027-02-28'&&sixMonthsAfter('2027-08-31')==='2028-02-29');
+ test('premier test sans achat imposé',()=>run(emptyLedger({historyVerified:true}),'2026-12-16',undefined,{assessmentReady:true}).summary.appointment==='ftp-review');
+ test('historique inconnu ne déclenche pas FTP',()=>{const r=run(emptyLedger(),'2026-12-16',undefined,{assessmentReady:true});return r.summary.ftpDue===null&&r.summary.appointment==='guided'});
+ test('protocole non préparé : guidée ordinaire et FTP reportée',()=>{const r=run(emptyLedger({historyVerified:true}));return r.summary.appointment==='guided'&&r.summary.ftpDeferred});
+ test('fatigue et signaux d’alerte bloquent rendez-vous',()=>['defer-intensity-review','stop-and-seek-medical-help','insufficient-context'].every(caution=>run(base(),'2026-12-16',undefined,{}, {...context,caution}).summary.appointment===null));
+ test('aucun créneau ajouté quand indisponible',()=>{const r=run(base(),'2026-12-16',[]);return r.ledger.months[0].state==='deferred'&&r.summary.additionalSlots===0});
+ test('créneau du mois suivant non utilisé prématurément',()=>run(base(),'2026-12-16',['2027-01-02']).summary.appointment===null);
+ test('report et replanification sans doublon',()=>{let a=run().ledger;a=act(a,'defer',undefined,{reason:'user-unavailable'});const b=run(a,'2026-12-17');return b.ledger.months.length===1&&b.rows[0].appointment.kind==='guided'});
+ test('créneau supprimé replanifié',()=>{const a=run().ledger,b=run(a,'2026-12-16',['2026-12-18']);return b.ledger.months[0].date==='2026-12-18'});
+ test('séance démarrée et terminée non remplacée',()=>{let a=act(run().ledger,'start');a=act(a,'complete');return run(a).summary.reason==='already-attempted'&&run(a).rows.every(x=>!x.appointment)});
+ test('FTP valide actualise échéance sans inventer watts',()=>{let a=run(emptyLedger({historyVerified:true}),'2026-12-16',undefined,{assessmentReady:true}).ledger;a=act(a,'start');a=act(a,'complete',undefined,{result:'reference-no-power'});return a.lastAssessment.kind==='reference-no-power'&&sixMonthsAfter(a.lastAssessment.date)==='2027-06-16'&&!JSON.stringify(a).includes('watts')});
+ test('FTP invalide ne réinitialise pas échéance',()=>{let a=run(emptyLedger({historyVerified:true}),'2026-12-16',undefined,{assessmentReady:true}).ledger;a=act(a,'start');a=act(a,'invalidate',undefined,{reason:'invalid-test'});return a.lastAssessment===null&&run(a).summary.reason==='already-attempted'});
+ test('interruption conserve trace sans rattrapage',()=>{let a=act(run().ledger,'start');a=act(a,'interrupt',undefined,{reason:'unsafe'});return run(a).summary.appointment===null&&a.months[0].state==='interrupted'});
+ test('révision périmée rejetée',()=>reject(()=>run(run().ledger,'2026-12-16',undefined,{expectedRevision:0})));
+ test('restauration JSON stable et originaux intacts',()=>{const a=run().ledger,b=JSON.parse(JSON.stringify(a)),before=JSON.stringify(b);return JSON.stringify(run(a))===JSON.stringify(run(b))&&before===JSON.stringify(b)});
+ test('achèvement fictif sans départ refusé',()=>reject(()=>act(run().ledger,'complete')));
+ test('date FTP future rejetée',()=>reject(()=>run(emptyLedger({historyVerified:true,lastAssessment:{date:'2027-01-01',kind:'power-derived'}}))));
+ return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
+}
