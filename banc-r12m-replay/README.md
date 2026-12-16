@@ -1,0 +1,1 @@
+R12M-v1 : 64 contrôles, 15 ressources. Simulation indépendante des fragments de traces à lacunes, sans raccord, sans prétention de navigation ni résolution d'ambiguïtés entre fragments. Aucun GPX personnel dans le dépôt. R12L conservé.
