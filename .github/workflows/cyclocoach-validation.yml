@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R16W, mutualisation de la lecture FIT
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-single-analysis.mjs
+
       - name: Vérifier R16V, démarrage hors connexion du tableau de bord
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-offline-dashboard.mjs
 
