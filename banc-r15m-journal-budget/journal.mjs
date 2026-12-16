@@ -54,7 +54,16 @@ export function compareAndProtect({mode,journal,planning,trend,now}={}){
   }
   return {date:r.date,kind:r.kind,status,reason,recordedBeforeDay:r.recordedBeforeDay,dayTotalNotSingleSession:true};
  });
- const result=reviewExecutedLoad({mode,planning,trend,now,budgets:eligible.map(({date,source,basis,planId,upper,recordedBeforeDay})=>({date,source,basis,planId,upper,recordedBeforeDay}))});
+ const priorResult=reviewExecutedLoad({mode,planning,trend,now,budgets:eligible.map(({date,source,basis,planId,upper,recordedBeforeDay})=>({date,source,basis,planId,upper,recordedBeforeDay}))});
+ // A recent same-day plan lacks pre-exercise timing proof: protect review,
+ // without making a claim of overrun or changing a stronger rest decision.
+ const uncertain=new Set(recent.filter(r=>!r.recordedBeforeDay).flatMap(r=>[day(r.date)+1,day(r.date)+2]));
+ const rows=priorResult.rows.map(r=>{
+  if(!r.editable||r.status!=='available'||r.slot==='already-recorded'||!uncertain.has(day(r.date)))return r;
+  return {...r,slot:r.slot==='coach-rest'?'coach-rest':'review-required',decision:r.slot==='coach-rest'?'rest-recommended':'review-required',reasons:[...new Set([...(r.reasons??[]),'same-day-plan-timing-unqualified'])]};
+ });
+ const plannedSlots=rows.filter(r=>r.slot==='candidate').length;
+ const result={...priorResult,rows,plannedSlots,reviewDays:rows.filter(r=>r.slot==='review-required').length,removedCandidates:priorResult.removedCandidates+priorResult.plannedSlots-plannedSlots};
  // Same-day snapshots cannot satisfy R15A's pre-day rule. A separate timing
  // proof must be developed; do not silently mark them as prior-day budgets.
  return {schema:'R15M-comparison-v1',comparisons,planning:result,comparedPriorDay:eligible.length,sameDayUnqualified:recent.length-eligible.length,simulation:true,activePrescription:false,persisted:false,recoveryEstimated:false,actualLoadAttributedToSession:false,catchUpRecommended:false,clockProofEstablished:false};
