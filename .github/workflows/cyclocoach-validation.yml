@@ -31,7 +31,9 @@ jobs:
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
       - name: Vérifier R15X, confirmation additive ciblée
-        run: node --input-type=module -e "import {runTests} from './banc-r15x-confirmation-ciblee/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==12) process.exit(1);"
+        run: |
+          node --input-type=module -e "import {runTests} from './banc-r15x-confirmation-ciblee/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==12) process.exit(1);"
+          CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-targeted-confirmation.mjs
 
       - name: Vérifier R15W, décision sur historique partiel
         run: node --input-type=module -e "import {runTests} from './banc-r15w-decision-partielle/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==14||r.passed!==14) process.exit(1);"
