@@ -30,6 +30,11 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R15U, références réelles et lecture seule
+        run: |
+          node --input-type=module -e "import {runTests} from './banc-r15u-lecture-reelle/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==9||r.passed!==9) process.exit(1);"
+          CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-real-history.mjs
+
       - name: Vérifier R15T, rapprochement du journal avec le calendrier central
         run: node --input-type=module -e "import {runTests} from './banc-r15t-journal-calendrier/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==11||r.passed!==11) process.exit(1);"
 
