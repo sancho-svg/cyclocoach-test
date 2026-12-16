@@ -25,7 +25,7 @@ async function run(select){
   if(select){
    if(!same(r.catalogSource,before.catalogSource)||!same(r.inventory,before.inventory)||r.candidates.length!==1||r.candidates[0].id!==id)throw Error('Inventaire changé : relire avant sélection');
    const c=r.candidates[0],yes=x=>x?'Oui':'Non';
-   $('result').textContent=['Intégrité du FIT : vérifiée','Chronologie stricte du compteur : '+yes(c.strictTimer),'Horodatages uniques et ordonnés : '+yes(c.orderedUniqueTimestamps),'Fenêtre continue de 20 min : '+yes(c.continuous20minWindowPresent),'Relevés cardiaques présents : '+yes(c.counts.heart>0),'Relevés de cadence présents : '+yes(c.counts.cadence>0),'Champs de puissance présents : '+yes(c.counts.power>0),'Protocole FTP : non vérifié','Aucune FTP calculée.'].join('\n');
+   $('result').textContent=['Intégrité du FIT : vérifiée','Chronologie stricte du compteur : '+yes(c.strictTimer),'Horodatages uniques et ordonnés : '+yes(c.orderedUniqueTimestamps),'Fenêtre de chronométrage continue de 20 min : '+yes(c.continuous20minWindowPresent),'Relevés cardiaques présents : '+yes(c.counts.heart>0),'Relevés de cadence présents : '+yes(c.counts.cadence>0),'Champs de puissance présents : '+yes(c.counts.power>0),'Protocole FTP : non vérifié','Aucune FTP calculée.'].join('\n');
    report('candidate-verified',r);$('phase').textContent='Qualification technique terminée. Aucun fichier modifié.';
   }else{
    inventory=r;const options=r.inventory.slice(0,20);
@@ -36,7 +36,7 @@ async function run(select){
  }catch(e){if(token!==epoch)return;resetInventory();report('read-refused');$('phase').textContent='Lecture non aboutie : '+String(e.message).slice(0,150)}
  finally{if(token===epoch){busy=false;refresh()}}
 }
-$('read').onclick=()=>run(false);$('verify').onclick=()=>run(true);$('cancel').onclick=stop;$('activity').onchange=refresh;
+$('read').onclick=()=>run(false);$('verify').onclick=()=>run(true);$('cancel').onclick=stop;$('activity').onchange=()=>{diagnostic=null;$('result').textContent='Activité sélectionnée, vérification à effectuer.';$('phase').textContent='Vérifie le FIT sélectionné avant d’exporter.';refresh()};
 $('export').onclick=()=>{if(!diagnostic||busy)return;const u=URL.createObjectURL(new Blob([JSON.stringify(diagnostic,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='diagnostic-R16H-preuves-fit.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 window.addEventListener('online',()=>{stop();refresh()});window.addEventListener('offline',refresh);document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();refresh()});
 ready=true;$('module').textContent='R16H-P1 prêt.';refresh();
