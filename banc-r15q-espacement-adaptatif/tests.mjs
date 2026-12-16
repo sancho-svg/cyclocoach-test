@@ -15,7 +15,7 @@ export function runTests(){
  const checks=[],test=(name,f)=>{try{checks.push({name,ok:f()===true})}catch(e){checks.push({name,ok:false,error:String(e.message)})}},reject=f=>{try{f();return false}catch{return true}};
  const run=(a=make())=>examineConsecutiveDays(a);
  test('trois jours légers deviennent alternative seulement avec observations répétées',()=>{const r=run();return r.status==='alternative-only'&&r.base.summary.plannedSlots===2&&r.alternative.plannedSlots===3&&r.alternative.observedSequences>=2});
- test('deux jours peuvent aussi être examinés',()=>{const a=make();a.forecast.pop();return run(a).status==='alternative-only'});
+ test('deux jours peuvent aussi être examinés',()=>{const a=make();a.forecast.pop();a.input.availability=setAvailability(a.input.availability,{asOf:'2026-12-16',expectedRevision:a.input.availability.revision,explicit:true,selected:['2026-12-16','2026-12-17']},a.input.now);return run(a).status==='alternative-only'});
  test('aucune nouvelle prescription et réexamen chaque jour',()=>{const r=run();return !r.activePrescription&&!r.futureRecoveryInferred&&r.alternative.requiresReviewEachDay&&!r.alternative.selectedAutomatically});
  test('absence de données subjectives historiques ne justifie pas assouplissement',()=>{const a=make();a.input.journal=journal([[0,{}]]);return run(a).reason==='repeat-evidence-insufficient'});
  test('intensité exigeante exclut enchaînement',()=>{const a=make();a.forecast[1].intensity='demanding';return run(a).reason==='not-easy-only'});
