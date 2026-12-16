@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R16P, continuité des évaluations après interruption
+        run: node --input-type=module -e "import {runTests} from './banc-r16p-continuite-evaluations/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
+
       - name: Vérifier R16O, contrôle des originaux FIT archivés
         run: node --input-type=module -e "import {runTests} from './banc-r16o-controle-originaux/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==11||r.passed!==11) process.exit(1);"
 
