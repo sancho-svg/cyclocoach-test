@@ -1,6 +1,6 @@
-import {createInventorySession} from '../banc-r18j-fantome-original-verifie/session.mjs';
+import {createLocalPreparation} from '../banc-r18k-fantome-preparation-locale/prepare.mjs';
 import {localDay} from '../banc-r10h-local-calendar/local.mjs';
-const session=createInventorySession(),$=id=>document.getElementById(id);
+const session=createLocalPreparation(),$=id=>document.getElementById(id);
 let busy=false,epoch=0,report=null,candidates=[],day=localDay(Date.now());
 const offline=()=>!navigator.onLine&&!document.hidden&&localDay(Date.now())===day;
 function clearPreview(){
@@ -26,17 +26,17 @@ async function task(fn){
 }
 $('read').onclick=()=>task(async active=>{
  report=null;clearCandidates();$('result').textContent='';$('status').textContent='Vérification des archives…';
- const r=await session.review({explicit:true,active,progress:(i,n)=>{if(active())$('status').textContent='Originaux inventoriés : '+i+' / '+n}});if(!active())return;
- report={...r.summary,schema:'R18K-local-review-v1',originalRecovered:false};candidates=r.privateReview?.candidates??[];
+ const r=await session.run({explicit:true,active,progress:(i,n)=>{if(active())$('status').textContent='Originaux inventoriés : '+i+' / '+n}});if(!active())return;
+ report={...r.summary,schema:'R18K-local-review-v1',originalRecovered:false};candidates=r.candidates??[];
  for(let i=0;i<candidates.length;i++){const c=candidates[i];$('candidate').append(new Option('Candidate '+(i+1)+' — '+(c.observedLengthM/1000).toFixed(1)+' km, '+Math.round(c.observedElapsedS/60)+' min',String(i)))}
  $('result').textContent=['Activités uniques : '+report.activities,'Sorties route : '+report.roadActivities,'Candidats sans lacune GPS : '+report.pairScreen.candidates,'Couples de géométrie potentiellement identique : '+report.pairScreen.potentialSameDirection,'Inventaires complets : '+report.fullInventories,'Aucun parcours entier approuvé.'].join('\n');$('status').textContent='Inventaire terminé. Aucun fichier modifié.';
 });
-$('candidate').onchange=()=>{clearPreview();if(report)report.originalRecovered=false;refresh()};
+$('candidate').onchange=()=>{clearPreview();if(report){report.originalRecovered=false;delete report.reviewPrepared;delete report.exactRecordedBoundaries;}refresh()};
 $('review').onclick=()=>task(async active=>{
  const c=candidates[Number($('candidate').value)];if(!c)return;
  clearPreview();report.originalRecovered=false;$('status').textContent='Vérification de la référence…';
- const r=await session.resolve(c.id,{explicit:true,active});if(!active())return;
- draw(r.trace);report.originalRecovered=true;$('status').textContent='Original retrouvé. Consultation uniquement.';
+ const r=await session.prepare(c.id,{explicit:true,active});if(!active())return;
+ draw(r.trace);report.originalRecovered=true;report.reviewPrepared=r.status==='review-required';report.exactRecordedBoundaries=r.exactRecordedBoundaries;$('status').textContent='Original retrouvé. Consultation uniquement.';
 });
 $('cancel').onclick=stop;
 $('export').onclick=()=>{if(!report||busy||!offline())return;const u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='diagnostic-R18K-fantome.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
