@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R13O, affichage Ascension et icônes fixes
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-ascent-display.mjs
+
       - name: Vérifier R13N, présentation du mode Ascension et prescription unique
         run: node --input-type=module -e "import {runTests} from './banc-r13n-ascension/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==20||r.passed!==20) process.exit(1);"
 
