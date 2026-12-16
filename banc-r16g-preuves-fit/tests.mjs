@@ -28,3 +28,14 @@ export async function runTests(){
  await test('lecture réelle sans action explicite refusée',()=>reject(()=>inspectLocalCandidates({explicit:false})));
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
+
+ // Only the isolated loopback browser used by CI can populate these test databases.
+ export async function seedBrowserFixture(){
+  if(globalThis.location?.hostname!=='127.0.0.1')throw Error('loopback-fixture-only');
+  const {openDB:openArchive,addCandidate}=await import('../banc-r8f2-stockage/storage.mjs');
+  const {openDB:openCollection,append}=await import('../banc-r9k-storage/store.mjs');
+  const raw=referenceFixture({elapsed:1800,sub:6,grade:0}),extra=referenceFixture({start:1165399200+7200,elapsed:1800,sub:7,grade:5,power:65535}),id=await hash(raw);
+  const doc={format:'CycloCoach',version:1,settings:[],rides:[{id,fit:hex(raw)}]},bundle=await prepareBundle(new Blob([JSON.stringify(doc)]),new Blob([stored('test.fit',raw)]));
+  const a=await openArchive();try{await addCandidate(a,bundle)}finally{a.close()}
+  const b=await openCollection(undefined,{create:true});try{await append(b,bundle,[new Blob([extra])])}finally{b.close()}
+ }
