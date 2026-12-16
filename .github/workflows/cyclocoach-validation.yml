@@ -36,6 +36,9 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier R18L, démarrage hors connexion des références fantômes
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-ghost-offline-review.mjs
+
       - name: Vérifier R18K, consultation locale du tracé historique
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-ghost-local-review.mjs
 
