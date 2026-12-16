@@ -69,3 +69,6 @@ export function compareAndProtect({mode,journal,planning,trend,now}={}){
  return {schema:'R15M-comparison-v1',comparisons,planning:result,comparedPriorDay:eligible.length,sameDayUnqualified:recent.length-eligible.length,simulation:true,activePrescription:false,persisted:false,recoveryEstimated:false,actualLoadAttributedToSession:false,catchUpRecommended:false,clockProofEstablished:false};
 }
 export function publicSummary(r){return {schema:r.schema,comparedPriorDay:r.comparedPriorDay,sameDayUnqualified:r.sameDayUnqualified,counts:Object.fromEntries(['above-budget','overlap-budget','below-budget','at-budget','unqualified'].map(k=>[k,r.comparisons.filter(x=>x.status===k).length])),simulation:true,privateValuesExported:false,activePrescription:false}}
+
+// Shared structural validation; does not establish source or clock authenticity.
+export {validate as validateJournal};
