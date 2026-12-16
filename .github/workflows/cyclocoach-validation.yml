@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R15I, budget de charge dérivé des phases guidées
+        run: node --input-type=module -e "import {runTests} from './banc-r15i-budget-guide/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==12) process.exit(1);"
+
       - name: Vérifier R15H, références de charge des jours enregistrés
         run: node --input-type=module -e "import {runTests} from './banc-r15h-reference-enregistree/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==12) process.exit(1);"
 
