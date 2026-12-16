@@ -1,0 +1,44 @@
+import {createLocalPreparation} from '../banc-r18k-fantome-preparation-locale/prepare.mjs';
+import {localDay} from '../banc-r10h-local-calendar/local.mjs';
+const session=createLocalPreparation(),$=id=>document.getElementById(id);
+let cacheReady=false,busy=false,epoch=0,report=null,candidates=[],day=localDay(Date.now());
+const offline=()=>cacheReady&&!navigator.onLine&&!document.hidden&&localDay(Date.now())===day;
+function clearPreview(){
+ $('preview').hidden=true;$('route').removeAttribute('points');for(const id of ['start','end'])for(const a of ['cx','cy'])$(id).removeAttribute(a);$('details').textContent='';
+}
+function clearCandidates(){candidates=[];$('candidate').replaceChildren(new Option('Aucune référence',''));clearPreview()}
+export function setCacheReady(value){cacheReady=value===true;if(!cacheReady)stop();else {if(!busy&&!report)$('status').textContent='Cache vérifié — prêt pour la lecture hors connexion.';refresh()}}
+function refresh(){$('network').textContent=offline()?'Hors connexion — lecture autorisée':!cacheReady?'Préparation ou vérification du cache requise.':'Couper Internet et garder cet écran ouvert.';$('read').disabled=busy||!offline();$('cancel').disabled=!busy;$('candidate').disabled=busy||!offline()||!candidates.length;$('review').disabled=busy||!offline()||$('candidate').value==='';$('export').disabled=busy||!offline()||!report}
+function stop(){session.clear();epoch++;report=null;clearCandidates();$('result').textContent='Aucun résultat conservé.';$('status').textContent='Lecture interrompue.';refresh()}
+function draw(trace){
+ const points=trace.points,origin=points[0],cos=Math.cos(origin.lat*Math.PI/180),raw=points.map(p=>({x:((p.lon-origin.lon+540)%360-180)*cos,y:p.lat-origin.lat}));
+ let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+ for(const p of raw){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y)}
+ const scale=Math.min(300/Math.max(maxX-minX,1e-8),220/Math.max(maxY-minY,1e-8)),xy=raw.map(p=>[170+(p.x-(minX+maxX)/2)*scale,130-(p.y-(minY+maxY)/2)*scale]);
+ $('route').setAttribute('points',xy.map(p=>p.map(x=>x.toFixed(2)).join(',')).join(' '));
+ for(const [id,p] of [['start',xy[0]],['end',xy.at(-1)]]){$(id).setAttribute('cx',p[0]);$(id).setAttribute('cy',p[1])}
+ $('details').textContent=['Distance GPS observée : '+(trace.lengthM/1000).toFixed(2)+' km','Durée observée : '+Math.round(trace.elapsedS/60)+' min','Décalage des bornes : '+trace.startOffsetMs+' / '+trace.endOffsetMs+' ms','Original revérifié. Aucun parcours entier approuvé.'].join('\n');$('preview').hidden=false;
+}
+async function task(fn){
+ if(busy||!offline())return;
+ const token=++epoch;busy=true;refresh();const active=()=>token===epoch&&offline();
+ try{await fn(active)}catch{if(active()){session.clear();report=null;clearCandidates();$('result').textContent='Aucun résultat conservé.';$('status').textContent='Lecture refusée : historique ou référence non qualifiés.';report={schema:'R18M-local-review-v1',status:'read-refused',localHistoryRead:false,activePrescription:false,privateValuesExported:false}}}
+ finally{busy=false;refresh()}
+}
+$('read').onclick=()=>task(async active=>{
+ report=null;clearCandidates();$('result').textContent='';$('status').textContent='Vérification des archives…';
+ const r=await session.run({explicit:true,active,progress:(i,n)=>{if(active())$('status').textContent='Originaux inventoriés : '+i+' / '+n}});if(!active())return;
+ report={...r.summary,schema:'R18M-local-review-v1',originalRecovered:false};candidates=r.candidates??[];
+ for(let i=0;i<candidates.length;i++){const c=candidates[i];$('candidate').append(new Option('Candidate '+(i+1)+' — '+(c.observedLengthM/1000).toFixed(1)+' km, '+Math.round(c.observedElapsedS/60)+' min',String(i)))}
+ $('result').textContent=['Activités uniques : '+report.activities,'Sorties route : '+report.roadActivities,'Candidats sans lacune GPS : '+report.pairScreen.candidates,'Couples de géométrie potentiellement identique : '+report.pairScreen.potentialSameDirection,'Inventaires complets : '+report.fullInventories,'Aucun parcours entier approuvé.'].join('\n');$('status').textContent='Inventaire terminé. Aucun fichier modifié.';
+});
+$('candidate').onchange=()=>{clearPreview();if(report){report.originalRecovered=false;delete report.reviewPrepared;delete report.exactRecordedBoundaries;}refresh()};
+$('review').onclick=()=>task(async active=>{
+ const c=candidates[Number($('candidate').value)];if(!c)return;
+ clearPreview();report.originalRecovered=false;$('status').textContent='Vérification de la référence…';
+ const r=await session.prepare(c.id,{explicit:true,active});if(!active())return;
+ draw(r.trace);report.originalRecovered=true;report.reviewPrepared=r.status==='review-required';report.exactRecordedBoundaries=r.exactRecordedBoundaries;$('status').textContent='Original retrouvé. Consultation uniquement.';
+});
+$('cancel').onclick=stop;
+$('export').onclick=()=>{if(!report||busy||!offline())return;const u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='diagnostic-R18M-fantome.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+window.addEventListener('online',stop);window.addEventListener('offline',refresh);window.addEventListener('pagehide',stop);document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else refresh()});setInterval(()=>{const d=localDay(Date.now());if(d!==day){day=d;stop()}},1000);$('status').textContent='R18M-P1 prêt.';refresh();
