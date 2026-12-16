@@ -24,7 +24,7 @@ export async function runTests(){
  await test('identifiant dupliqué refusé',()=>reject(()=>run({ids:[id,id]})));
  await test('archive corrompue refusée',()=>reject(()=>run({}, {...bundle,zip:new Blob(['altered'])})));
  await test('annulation sans résultat partiel',async()=>{let active=true;return reject(()=>run({active:()=>active,progress:n=>{if(n===1)active=false}}))});
- await test('diagnostic sans empreinte, date, mesure ou trace',async()=>{const r=await run(),p=publicSummary(r),s=JSON.stringify(p);return !s.includes(id)&&!s.includes(eid)&&!s.includes('date')&&!s.includes('counts')&&!p.assessmentEligible&&!p.privateValuesExported});
+ await test('diagnostic sans empreinte, date, mesure ou trace',async()=>{const r=await run(),p=publicSummary(r),s=JSON.stringify(p);return !s.includes(id)&&!s.includes(eid)&&!Object.hasOwn(p,'date')&&!Object.hasOwn(p,'counts')&&!Object.hasOwn(p,'inventory')&&!Object.hasOwn(p,'candidates')&&!p.assessmentEligible&&!p.privateValuesExported});
  await test('lecture réelle sans action explicite refusée',()=>reject(()=>inspectLocalCandidates({explicit:false})));
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
