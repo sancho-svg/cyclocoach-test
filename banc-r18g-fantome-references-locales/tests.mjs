@@ -52,6 +52,6 @@ export async function runTests(){
  await test('sens opposé exclu',()=>screenPairs([trace(),trace(300,0,true)]).endpointRejected===1);
  await test('routes éloignées exclues',()=>screenPairs([trace(),trace(300,.01)]).endpointRejected===1);
  await test('limite de capacité explicite',()=>!screenPairs(Array.from({length:33},()=>trace())).complete);
- await test('inventaire réel ne conserve que des agrégats',async()=>{const r=publicSummary(await run());return r.pairScreen.candidates===2&&r.pairScreen.complete&&!r.pairScreen.referenceApproved&&!JSON.stringify(r).includes('points')});
+ await test('inventaire réel ne conserve que des agrégats',async()=>{const r=publicSummary(await run());return r.pairScreen.candidates===2&&r.pairScreen.complete&&!r.pairScreen.referenceApproved&&!JSON.stringify(r).includes('"points"')});
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
