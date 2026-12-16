@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R13F, propriétaire BLE unique et reconnexion ciblée
+        run: node --input-type=module -e "import {runTests} from './banc-r13f-ble-owner/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==12) process.exit(1);"
+
       - name: Vérifier R13E, indicateurs indépendants P22 et P22.1
         run: node --input-type=module -e "import {runTests} from './banc-r13e-capteurs-gps/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==21||r.passed!==21) process.exit(1);"
 
