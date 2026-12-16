@@ -39,7 +39,7 @@ $('run').onclick=async()=>{
   const r=await inspectLocalHistory({explicit:true,active,progress:(i,n)=>{if(active()&&Number.isFinite(i)&&Number.isFinite(n))$('phase').textContent='FIT vérifiés : '+i+' / '+n}});
   if(!active())return;
   render(r);
-  diagnostic={schema:'R15U-P1-diagnostic-v1',status:'success',...publicSummary(r),diagnosticSchema:'R15U-P1-diagnostic-v1',networkAtEnd:false};
+  diagnostic={...publicSummary(r),schema:'R15U-P1-diagnostic-v1',status:'success',networkAtEnd:false};
   $('phase').textContent='Lecture locale terminée. Aucun enregistrement modifié.';
  }catch(e){
   if(!active())return;
