@@ -1,0 +1,1 @@
+R12F : intégration indépendante du diagnostic GPS R12E dans le banc à l'arrêt R12D. 63 contrôles de logique, 11 ressources. Motifs de rejet et compteurs agrégés, premier filtre en échec, aucune mesure brute, aucun changement des seuils ni guidage. R12D v3 et G4 intacts. Observation près de la trace facultative ; ne pas se déplacer pour ce banc ni l'utiliser en roulant.

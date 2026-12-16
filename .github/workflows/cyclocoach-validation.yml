@@ -33,6 +33,9 @@ jobs:
       - name: Vérifier R12E et motifs des rejets GPS
         run: node --input-type=module -e "import {runQualityTests} from './banc-r12e-qualite/tests.mjs'; import {runAcquisitionTests} from './banc-r12e-qualite/acquisition-tests.mjs'; const a=runQualityTests(),b=runAcquisitionTests(); console.log(JSON.stringify({a,b})); if(a.total!==16||a.passed!==16||b.total!==19||b.passed!==19) process.exit(1);"
 
+      - name: Vérifier R12F et diagnostic GPS détaillé dans Chromium
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-gps-quality.mjs
+
       - name: Vérifier R12D et cycle de vie GPS dans Chromium
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-gps-live.mjs
 
