@@ -1,0 +1,35 @@
+import {prepareRehearsal,publicSummary} from './rehearsal.mjs';
+import {emptyLedger} from '../banc-r14a-rendez-vous/appointments.mjs';
+import {emptyGhostHistory} from '../banc-r17f-fantome-calendrier/calendar.mjs';
+import {roadFixture} from '../banc-r17m-fantome-gps-lacunes/fixture.mjs';
+import {hash} from '../banc-r8f2-stockage/storage.mjs';
+import {readFIT,records} from '../banc-r4p18/historique/a22v3--historique--fit.mjs';
+const today='2026-10-01',now=Date.parse(today+'T12:00:00Z'),start=Math.floor((now-10*86400000-631065600000)/1000);
+const context={schema:'R10R-training-context-v1',activePrescription:false,caution:'no-reported-alert'};
+const ledger=emptyLedger({historyVerified:true,lastAssessment:{date:'2026-07-01',kind:'reference-no-power'}});
+const history=emptyGhostHistory({historyKnown:true});
+const planning={schema:'R11Q-planning-preview-v1',asOf:today,activePrescription:false,plannedSlots:1,rows:[{date:today,slot:'candidate',status:'available',editable:true,requiresDayReview:true}]};
+const limits={durationMinutes:[4,8],distanceKm:[1,3],ascentM:[0,200],ageDays:[1,60]};
+const recovery={source:'simulation-fixture',recoveryReviewed:true,recoverySuitable:true,reviewedAt:now};
+const safe={safeContext:true,routeCertain:true,voiceMode:'actif',localAudioReady:true,higherPriorityBusy:false,guidanceCompliant:true,moving:true};
+export async function runTests(){
+ const checks=[],test=async(name,f)=>{try{checks.push({name,ok:(await f())===true})}catch(e){checks.push({name,ok:false,error:String(e.message)})}},reject=async f=>{try{await f();return false}catch{return true}};
+ const item=async(o={})=>{const raw=roadFixture({start,elapsed:300,grade:0,...o}),id=await hash(raw);return {id,raw,conditions:{source:'simulation-fixture',activityId:id,reviewedAt:now,date:today,routeQualified:true,weatherComparable:true,observedBoundariesReviewed:true}}};
+ const a=await item(),b=await item({edit:p=>p.i===150?null:p});
+ const run=(o={},extra={})=>prepareRehearsal({mode:'simulation',calendar:{mode:'simulation',ledger,history,planning,context,today,now,originals:[a],limits,recovery,...o},cadence:[89,91],...extra});
+ const rows=records(readFIT(a.raw)),fix=(i,t=i)=>({lat:rows[i].lat,lon:rows[i].lon,accuracy:1,elapsedS:t});
+ const session=async()=>{const r=await run();return r.session};
+ await test('original sélectionné, simulation seule',async()=>{const r=await run();return r.status==='fixture-ready'&&r.scope==='observed-section-only'&&!r.referenceApproved&&!r.activePrescription});
+ await test('cadence permanente et positions issues du parcours',async()=>{const s=await session(),r=s.start(fix(0),{explicit:true}),v=s.observe(fix(1),safe);return r.state==='tracking'&&v.view.cadenceLabel==='89–91 tr/min'&&!!v.view.cyclist&&!!v.view.ghost&&!v.fullSessionReplayProven});
+ await test('comparaison suspendue si arrêt routier sans neutralisation prouvée',async()=>{const s=await session();s.start(fix(0),{explicit:true});const v=s.observe(fix(1),{...safe,trafficStop:true});return v.state==='suspended'&&!v.trafficNeutralizationProven&&!v.announcement&&v.view.delta===null});
+ await test('arrêt de cause inconnue distinct de pause programmée',async()=>{const s=await session();s.start(fix(0),{explicit:true});return s.observe(fix(1),{...safe,unknownStop:true}).reason==='stop-cause-unqualified'});
+ await test('contexte non sûr masque la comparaison',async()=>{const s=await session();s.start(fix(0),{explicit:true});return s.observe(fix(1),{...safe,safeContext:false}).state==='suspended'});
+ await test('GPS imprécis suspend',async()=>{const s=await session();s.start(fix(0),{explicit:true});const v=s.observe({...fix(1),accuracy:30},safe);return v.state==='suspended'&&!v.view.delta});
+ await test('lacune historique explicitement refusée dans cette intégration',async()=>{const r=await run({originals:[b]});return r.status==='deferred'&&r.reason==='historical-gaps-not-supported'});
+ await test('conditions absentes empêchent la préparation',async()=>{const r=await run({originals:[{id:a.id,raw:a.raw}]});return r.status==='deferred'&&!r.session});
+ await test('empreinte divergente ne passe pas',()=>reject(()=>run({originals:[{...a,id:b.id}]})));
+ await test('départ sans consentement refusé',async()=>{const s=await session();return s.start(fix(0)).state==='suspended'});
+ await test('aucun audio réel ni identité dans le diagnostic',async()=>{const r=await run(),p=publicSummary(r),s=r.session;s.start(fix(0),{explicit:true});const v=s.observe(fix(1),safe);return !JSON.stringify(p).includes(a.id)&&!p.privateValuesExported&&!v.realAudioEnabled});
+ await test('mode réel refusé',()=>reject(()=>run({}, {mode:'live'})));
+ return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
+}
