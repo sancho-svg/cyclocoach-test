@@ -1,0 +1,1 @@
+R12T : diagnostic de proximité des voies exclues (15 m), sans changer les règles d'admissibilité de R12S. Requête publique élargie aux surfaces non renseignées et autres revêtements, cache distinct. Les catégories peuvent se recouper; aucune identification d'itinéraire ni continuité prouvée. 49 tests unitaires, 17 ressources. Aucun GPX privé publié.
