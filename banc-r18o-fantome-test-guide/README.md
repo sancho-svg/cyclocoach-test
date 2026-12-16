@@ -1,0 +1,4 @@
+# R18O — Banc de test guidé, uniquement technique
+Convention obligatoire pour les futurs bancs Android : une seule action principale activée, visible et indiquée explicitement ; les autres actions sont grisées. Une attente ou une manipulation système (par exemple couper Internet) désactive toutes les actions principales. Pendant une lecture, seule l'interruption est disponible. La réussite déclenche automatiquement l'étape suivante et l'échec oriente vers l'export du diagnostic ou la préparation autorisée. Une interruption ne modifie aucun original. 
+L'exemple R18O conserve les contrôles R18N ; le premier candidat effectivement disponible est choisi exclusivement pour une consultation technique, sans approbation sportive ni prescription, et sans export des coordonnées. Les données privées restent locales. 
+La réception exige un essai Android réel, distinct des tests automatisés.

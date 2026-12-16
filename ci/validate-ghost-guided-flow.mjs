@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {nextStep} from '../banc-r18o-fantome-test-guide/flow.mjs';
+let n=0;
+function expect(state,action){const r=nextStep(state);assert.equal(r.action,action);assert.ok(r.text.length>0);n++}
+const ready={cacheReady:true,online:false}, report={status:'read-success',originalRecovered:false};
+expect({},'prepareOffline');
+expect({supported:false},null);
+expect({visible:false},null);
+expect({cacheBusy:true},null);
+expect({online:false},null);
+expect({cacheReady:true},null);
+expect(ready,'read');
+expect({...ready,busy:true},'cancel');
+expect({...ready,visible:false,busy:true},null);
+expect({...ready,report,candidates:3},'review');
+expect({...ready,report,candidates:0},'export');
+expect({...ready,report:{...report,originalRecovered:true},candidates:3},'export');
+expect({...ready,report:{...report,reviewFailure:true},candidates:3},'export');
+expect({...ready,report:{status:'read-refused'},candidates:0},'export');
+expect({...ready,report:{status:'timeout'},candidates:0},'export');
+expect({...ready,online:true,report,candidates:3},null);
+expect({...ready,cacheReady:false,report,candidates:3},null);
+console.log('R18O : '+n+'/'+n+' états guidés validés.');
