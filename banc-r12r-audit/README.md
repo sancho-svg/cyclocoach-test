@@ -1,0 +1,1 @@
+R12R-v1 : requête Overpass explicite de tous les nœuds des voies, contrôle d'intégrité des références avant mise en cache, cache public local dédié avec SHA-256 et durée de réutilisation 7 jours, durée de transfert et motifs de rejet agrégés. 34 tests et 15 ressources. Aucun GPX envoyé, aucun guidage validé. Réponse publique réelle non vérifiée par les tests fictifs.
