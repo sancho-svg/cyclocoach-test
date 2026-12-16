@@ -16,12 +16,13 @@ try{
  const {chromium}=await import(pathToFileURL(resolve(process.env.CYCLOCOACH_PLAYWRIGHT,'node_modules/playwright/index.mjs')).href);
  browser=await chromium.launch({headless:true});
  const origin='http://127.0.0.1:'+server.address().port;
- for(const seeded of [true,false]){
+ for(const scenario of ['eligible','ineligible','absent']){
+ const seeded=scenario!=='absent',eligible=scenario==='eligible';
  const ctx=await browser.newContext({acceptDownloads:true,viewport:{width:393,height:873}}),ui=await ctx.newPage(),errors=[];
  ui.on('pageerror',e=>errors.push(String(e.message)));
  try{
   await ui.goto(origin+'/');
-  if(seeded)await ui.evaluate(async()=>{const {seedBrowserFixture}=await import('/banc-r16t-coach-comparaisons/tests.mjs');await seedBrowserFixture()});
+  if(seeded)await ui.evaluate(async eligible=>{const {seedBrowserFixture}=await import('/banc-r18k-fantome-consultation-locale/fixture.mjs');await seedBrowserFixture({eligible})},eligible);
   const before=await ui.evaluate(()=>indexedDB.databases());
   await ui.goto(origin+'/banc-r18k-fantome-consultation-locale/index.html');await ui.waitForFunction(()=>document.querySelector('#status').textContent==='R18K-P1 prêt.');
   assert.equal(await ui.locator('#read').isDisabled(),true);
@@ -29,7 +30,7 @@ try{
   await ui.locator('#read').click();
   await ui.waitForFunction(()=>/Inventaire terminé|Lecture refusée/.test(document.querySelector('#status').textContent));
   assert.match(await ui.locator('#status').textContent(),seeded?/Inventaire terminé/:/Lecture refusée/);
-  if(seeded){
+  if(eligible){
    assert.ok(await ui.locator('#candidate option').count()>1);
    await ui.locator('#candidate').selectOption({value:'0'});
    await ui.locator('#review').click();
@@ -41,7 +42,7 @@ try{
   const p=ui.waitForEvent('download');await ui.locator('#export').click();const d=await p;
   const r=JSON.parse(await readFile(await d.path(),'utf8'));
   assert.equal(r.localHistoryRead,seeded);assert.equal(r.activePrescription,false);assert.equal(r.privateValuesExported,false);
-  if(seeded){assert.equal(r.originalRecovered,true);assert.equal(r.activities,4);assert.equal(Object.hasOwn(r,'privateReview'),false);assert.equal(Object.hasOwn(r,'privateOriginal'),false);assert.equal(Object.hasOwn(r,'trace'),false);assert.equal(r.pairScreen.complete,true);assert.equal(r.pairScreen.routeIdentityProven,false);assert.equal(r.pairScreen.referenceApproved,false);assert.equal(Object.hasOwn(r.pairScreen,'points'),false);assert.equal(r.originalFingerprintsRechecked,true);assert.equal(Object.values(r.pauseTiers).reduce((a,b)=>a+b,0),r.eligibleObservedReplay);assert.equal(r.networkAtEnd,false);assert.equal(r.thresholdSeconds,60);assert.equal(r.observedSectionOnly,true);assert.equal(r.referenceApproved,false);assert.equal(r.physicalAbsenceOfLongStopsProven,false);assert.equal(Object.values(r.minuteInventory).reduce((a,b)=>a+b.activities,0),r.roadActivities);assert.equal(Object.values(r.pauseEvidenceCounts).reduce((a,b)=>a+b,0),r.roadActivities)}
+  if(seeded){assert.equal(r.originalRecovered,eligible);assert.equal(r.activities,4);assert.equal(Object.hasOwn(r,'privateReview'),false);assert.equal(Object.hasOwn(r,'privateOriginal'),false);assert.equal(Object.hasOwn(r,'trace'),false);assert.equal(r.pairScreen.complete,true);assert.equal(r.pairScreen.routeIdentityProven,false);assert.equal(r.pairScreen.referenceApproved,false);assert.equal(Object.hasOwn(r.pairScreen,'points'),false);assert.equal(r.originalFingerprintsRechecked,true);assert.equal(Object.values(r.pauseTiers).reduce((a,b)=>a+b,0),r.eligibleObservedReplay);assert.equal(r.networkAtEnd,false);assert.equal(r.thresholdSeconds,60);assert.equal(r.observedSectionOnly,true);assert.equal(r.referenceApproved,false);assert.equal(r.physicalAbsenceOfLongStopsProven,false);assert.equal(Object.values(r.minuteInventory).reduce((a,b)=>a+b.activities,0),r.roadActivities);assert.equal(Object.values(r.pauseEvidenceCounts).reduce((a,b)=>a+b,0),r.roadActivities)}
   assert.deepEqual(await ui.evaluate(()=>indexedDB.databases()),before);assert.equal(errors.length,0);
   assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await ui.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))});assert.equal(await ui.locator('#export').isDisabled(),true);assert.equal(await ui.locator('#result').textContent(),'Aucun résultat conservé.');assert.equal(await ui.locator('#preview').isVisible(),false);assert.equal(await ui.locator('#route').getAttribute('points'),null);assert.equal(await ui.locator('#candidate option').count(),1);
