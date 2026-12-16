@@ -31,7 +31,7 @@ jobs:
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
       - name: Vérifier R16J, raccordement binaire au cycle des évaluations
-        run: node --input-type=module -e "import {runTests} from './banc-r16j-raccordement-fit/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==10||r.passed!==10) process.exit(1);"
+        run: node --input-type=module -e "import {runTests} from './banc-r16j-raccordement-fit/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==12) process.exit(1);"
 
       - name: Vérifier R16I, fenêtre d’évaluation prédéfinie
         run: node --input-type=module -e "import {runTests} from './banc-r16i-fenetre-evaluation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==14||r.passed!==14) process.exit(1);"
