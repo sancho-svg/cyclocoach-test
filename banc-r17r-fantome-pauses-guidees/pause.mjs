@@ -4,7 +4,7 @@
 const ck=(x,m)=>{if(!x)throw Error(m)},finite=Number.isFinite,range=(x,a,b)=>finite(x)&&x>=a&&x<=b;
 export const policy=Object.freeze({warningDistanceM:200,zoneToleranceM:15,stationaryConfirmationMs:3000,maxObservationGapMs:2000,stationaryMaxKmh:0.5,maxPauseMs:1800000});
 export function createGuidedPause({mode,plan}={}){
- ck(mode==='simulation'&&plan?.source==='simulation-fixture'&&plan.historicalPauseVerified===true&&plan.safeZoneReviewed===true&&typeof plan.id==='string'&&plan.id.length>0&&range(plan.alongM,20,400000)&&Number.isSafeInteger(plan.durationMs)&&range(plan.durationMs,1000,policy.maxPauseMs),'qualified-fixture-required');
+ ck(mode==='simulation'&&plan?.source==='simulation-fixture'&&plan.historicalPauseVerified===true&&plan.safeZoneReviewed===true&&typeof plan.id==='string'&&plan.id.length>0&&range(plan.alongM,20,400000)&&Number.isSafeInteger(plan.durationMs)&&range(plan.durationMs,policy.stationaryConfirmationMs+policy.maxObservationGapMs,policy.maxPauseMs),'qualified-fixture-required');
  const p=Object.freeze({...plan});let state='approach',last=null,stillSince=null,started=null,readyAt=null,reason=null,comparable=false;
  const view=(event=null)=>({schema:'R17R-guided-pause-v1',state,event,reason,remainingMs:state==='holding'?Math.max(0,p.durationMs-(last-started)):null,pauseDurationMs:p.durationMs,comparisonSuspended:state!=='completed'&&state!=='approach',pauseMatched:comparable,simulation:true,realAudioEnabled:false,activePrescription:false});
  const suspend=r=>{state='suspended';reason=r;comparable=false;return view('comparison-suspended')};
@@ -27,8 +27,10 @@ export function createGuidedPause({mode,plan}={}){
    // No order to stop in traffic; the designated zone must remain actually usable.
    if(s.safeToStop!==true)return suspend('stop-unsafe-or-unverified');
    if(!still){stillSince=null;state='warning';return view()}
+   if(s.safeToRemain!==true)return suspend('remaining-unsafe-or-unverified');
    if(stillSince===null){stillSince=last;state='confirming-stop';return view()}
    if(last-stillSince<policy.stationaryConfirmationMs)return view();
+   if(last-stillSince>=p.durationMs)return suspend('pause-too-short-for-confirmation');
    // Count from confirmed stationarity, not from a voice prompt.
    started=stillSince;state='holding';return view('pause-started');
   }
