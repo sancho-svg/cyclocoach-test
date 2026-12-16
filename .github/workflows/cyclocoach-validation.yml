@@ -30,6 +30,11 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R16R, tableau de bord commun du coach
+        run: |
+          node --input-type=module -e "import {runTests} from './banc-r16r-tableau-coach/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==10||r.passed!==10) process.exit(1);"
+          CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-coach-dashboard.mjs
+
       - name: Vérifier R16Q, qualification des références historiques
         run: node --input-type=module -e "import {runTests} from './banc-r16q-references-historiques/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==11||r.passed!==11) process.exit(1);"
 
