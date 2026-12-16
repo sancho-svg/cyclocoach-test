@@ -1,0 +1,30 @@
+import {previewRankedGhost,publicSummary} from './calendar.mjs';
+import {emptyLedger} from '../banc-r14a-rendez-vous/appointments.mjs';
+import {emptyGhostHistory} from '../banc-r17f-fantome-calendrier/calendar.mjs';
+import {roadFixture} from '../banc-r17m-fantome-gps-lacunes/fixture.mjs';
+import {hash} from '../banc-r8f2-stockage/storage.mjs';
+const today='2026-10-01',now=Date.parse(today+'T12:00:00Z'),start=Math.floor((now-10*86400000-631065600000)/1000);
+const ledger=emptyLedger({historyVerified:true,lastAssessment:{date:'2026-07-01',kind:'reference-no-power'}}),history=emptyGhostHistory({historyKnown:true});
+const context={schema:'R10R-training-context-v1',activePrescription:false,caution:'no-reported-alert'};
+const plan=(dates=[today])=>({schema:'R11Q-planning-preview-v1',asOf:today,activePrescription:false,plannedSlots:dates.length,rows:dates.map(date=>({date,slot:'candidate',status:'available',editable:true,requiresDayReview:true}))});
+const limits={durationMinutes:[4,8],distanceKm:[1,3],ascentM:[0,200],ageDays:[1,60]};
+const recovery={source:'simulation-fixture',recoveryReviewed:true,recoverySuitable:true,reviewedAt:now};
+export async function runTests(){
+ const checks=[],test=async(name,f)=>{try{checks.push({name,ok:(await f())===true})}catch(e){checks.push({name,ok:false,error:String(e.message)})}},reject=async f=>{try{await f();return false}catch{return true}};
+ const raw=roadFixture({start,elapsed:300,grade:0}),id=await hash(raw);
+ const item={id,raw,conditions:{source:'simulation-fixture',activityId:id,reviewedAt:now,date:today,routeQualified:true,weatherComparable:true,observedBoundariesReviewed:true}};
+ const run=(o={})=>previewRankedGhost({mode:'simulation',ledger,history,planning:plan(),context,today,now,originals:[item],limits,recovery,...o});
+ await test('fantôme remplace une séance guidée, sans créneau supplémentaire',async()=>{const r=await run();return r.summary.appointment==='ghost'&&r.summary.additionalSlots===0&&r.rows[0].appointment.replacesMonthlyGuided});
+ await test('portion explicitement distinguée du parcours entier',async()=>{const r=await run();return r.rows[0].appointment.referenceScope==='observed-section-only'&&!r.referenceApproved&&!r.readyForRealExecution});
+ await test('météo inconnue conserve séance guidée',async()=>{const r=await run({originals:[{id,raw}]});return r.summary.appointment==='guided'&&r.summary.reason==='conditions-not-qualified'});
+ await test('conditions d’un autre jour refusées',async()=>{const r=await run({planning:plan(['2026-10-02'])});return r.summary.appointment==='guided'&&r.summary.reason==='conditions-not-qualified'});
+ await test('récupération non qualifiée empêche fantôme',async()=>{const r=await run({recovery:{...recovery,recoverySuitable:false}});return r.summary.appointment==='guided'&&r.summary.reason==='recovery-not-qualified'});
+ await test('aucune disponibilité : pas de lecture inutile',async()=>{const r=await run({planning:plan([]),originals:[null]});return r.summary.appointment===null&&r.rankingSummary===null});
+ await test('FTP prioritaire et pas de sélection inutile',async()=>{const l=emptyLedger({historyVerified:true,lastAssessment:{date:'2026-04-01',kind:'reference-no-power'}});const r=await run({ledger:l,assessmentReady:true,originals:[null]});return r.summary.appointment==='ftp-review'&&r.rankingSummary===null});
+ await test('tentative dans le mois bloque la répétition',async()=>{const h={...history,attempts:[{date:today,activityId:id,attemptId:'one',state:'interrupted'}]};const r=await run({history:h});return r.summary.reason==='already-attempted'&&r.rankingSummary===null});
+ await test('référence déjà utilisée exclue',async()=>{const h={...history,attempts:[{date:'2026-09-10',activityId:id,attemptId:'one',state:'interrupted'}]};const r=await run({history:h});return r.summary.reason==='reference-not-qualified'&&r.rankingSummary.count===0});
+ await test('aucune modification des registres ni export d’identifiant',async()=>{const before=JSON.stringify([history,ledger]),r=await run();return before===JSON.stringify([history,ledger])&&!JSON.stringify(publicSummary(r)).includes(id)&&!r.ledgerModified});
+ await test('date courante incohérente refusée',()=>reject(()=>run({now:now-86400000})));
+ await test('mode réel et annulation refusés',async()=>await reject(()=>run({mode:'live'}))&&await reject(()=>run({active:()=>false})));
+ return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
+}
