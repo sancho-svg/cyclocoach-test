@@ -30,6 +30,11 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R16T, présentation des comparaisons dans le tableau commun
+        run: |
+          node --input-type=module -e "import {runTests} from './banc-r16t-coach-comparaisons/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==10||r.passed!==10) process.exit(1);"
+          CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-coach-comparisons.mjs
+
       - name: Vérifier R16S, comparaisons descriptives de cadence
         run: node --input-type=module -e "import {runTests} from './banc-r16s-comparaisons-locales/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==14||r.passed!==14) process.exit(1);"
 
