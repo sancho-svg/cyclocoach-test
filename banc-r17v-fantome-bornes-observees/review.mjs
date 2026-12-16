@@ -24,14 +24,15 @@ export function reviewObservedRoute(messages,{active=()=>true}={}){
  }
  if(first<0||last<=first)return fail('insufficient-gps');
  const a=rows[first],b=rows[last],startOffsetMs=(a.time-s[2])*1000,endOffsetMs=(b.time-s[2])*1000-s[7],declaredDistance=s[9]/100;
- if(Math.abs(startOffsetMs)>policy.boundaryMs||Math.abs(endOffsetMs)>policy.boundaryMs)return fail('boundary-time');
+ if(startOffsetMs < -1000||endOffsetMs > 1000||Math.abs(startOffsetMs)>policy.boundaryMs||Math.abs(endOffsetMs)>policy.boundaryMs)return fail('boundary-time');
  if(!range(declaredDistance,policy.minLengthM,300000)||!range(a.distance,0,policy.boundaryDistanceM)||!range(b.distance,0,declaredDistance+policy.boundaryDistanceM)||Math.abs(declaredDistance-b.distance)>policy.boundaryDistanceM)return fail('boundary-distance');
  let along=0,maxWithoutMovementS=0,lastMovement=a.time,uncertainIntervals=0;
- const points=[{elapsedS:0,lat:a.lat,lon:a.lon,alongM:0}];
+ const points=[{elapsedS:0,lat:a.lat,lon:a.lon,alongM:0}],gaps=[];
  for(let i=first+1;i<=last;i++){
   if(i%1024===0)ck(active(),'interrupted');
   const p=rows[i],q=rows[i-1];if(!gps(p))return fail('interior-coordinate-missing');
   const dt=p.time-q.time,d=distance(p,q);if(dt>policy.maxGapS)return fail('long-gps-gap');
+  if(dt>1)gaps.push({fromS:q.time-a.time,toS:p.time-a.time});
   if(d/dt>policy.maxSpeedMps)return fail('position-jump');
   if(!range(p.distance,0,declaredDistance+policy.boundaryDistanceM)||!range(q.distance,0,declaredDistance+policy.boundaryDistanceM)||p.distance<q.distance)return fail('distance-record-unqualified');
   along+=d;
@@ -41,11 +42,11 @@ export function reviewObservedRoute(messages,{active=()=>true}={}){
   if(moving)lastMovement=p.time;else uncertainIntervals++;
   points.push({elapsedS:p.time-a.time,lat:p.lat,lon:p.lon,alongM:along});
  }
- if(along<policy.minLengthM||Math.abs(along/(b.distance-a.distance)-1)>.15)return fail('geometry-distance-divergent');
+ if(along<policy.minLengthM||b.distance<=a.distance||Math.abs(along/(b.distance-a.distance)-1)>.15)return fail('geometry-distance-divergent');
  const diagnostics={startOffsetMs,endOffsetMs,unobservedBoundaryDistanceM:a.distance+Math.abs(declaredDistance-b.distance),maxWithoutMovementS,uncertainIntervals};
  // Allow only a descriptive candidate, not an assertion that the rider never paused.
  if(maxWithoutMovementS>=policy.thresholdS)return fail('long-stop-or-motion-uncertainty',diagnostics);
  ck(active(),'interrupted');
- return {schema:'R17V-observed-review-v1',status:'observed-section-candidate',reason:'bounded-observed-section',diagnostics,trace:{schema:'R17V-observed-section-v1',clock:'elapsed-between-observed-gps-fixes',points,lengthM:along,elapsedS:b.time-a.time,declaredElapsedMs:s[7],startOffsetMs,endOffsetMs},fullSessionReplayProven:false,physicalAbsenceOfLongStopsProven:false,referenceApproved:false,routeFeasibilityVerified:false,requiresExplicitObservedBoundaryReview:true,originalModified:false,activePrescription:false};
+ return {schema:'R17V-observed-review-v1',status:'observed-section-candidate',reason:'bounded-observed-section',diagnostics,trace:{schema:'R17V-observed-section-v1',clock:'elapsed-between-observed-gps-fixes',points,gaps,lengthM:along,elapsedS:b.time-a.time,declaredElapsedMs:s[7],startOffsetMs,endOffsetMs},fullSessionReplayProven:false,physicalAbsenceOfLongStopsProven:false,referenceApproved:false,routeFeasibilityVerified:false,requiresExplicitObservedBoundaryReview:true,originalModified:false,activePrescription:false};
 }
 export function publicSummary(r){return {schema:r.schema,status:r.status,reason:r.reason,traceAvailable:!!r.trace,fullSessionReplayProven:false,referenceApproved:false,activePrescription:false,privateValuesExported:false}}
