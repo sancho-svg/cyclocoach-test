@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R14S, affichage guidé et stabilité cartographique
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-guided-display.mjs
+
       - name: Vérifier R14R, répétition intégrée du guidage
         run: node --input-type=module -e "import {runTests} from './banc-r14r-repetition-guidee/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==13||r.passed!==13) process.exit(1);"
 
