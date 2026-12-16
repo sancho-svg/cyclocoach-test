@@ -30,6 +30,11 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R17K, inventaire réel des pauses du fantôme
+        run: |
+          node --input-type=module -e "import {runTests} from './banc-r17k-fantome-inventaire-pauses/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==10||r.passed!==10) process.exit(1);"
+          CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-ghost-inventory.mjs
+
       - name: Vérifier R17J, priorité fantôme sans pause
         run: node --input-type=module -e "import {runTests} from './banc-r17j-fantome-sans-pause/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==12||r.passed!==12) process.exit(1);"
 
