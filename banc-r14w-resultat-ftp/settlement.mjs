@@ -18,10 +18,11 @@ export function settleAssessment({mode,ledger,history,expectedRevision,binding,a
  ck(binding.date===day&&binding.month===month&&ledger.months.some(r=>r.month===month&&r.date===day&&r.kind==='ftp-review'&&r.state==='started'),'appointment-not-started-on-date');
  const used=new Set(),ids=new Set(),months=new Set();
  for(const h of history){
-  ck(token(h?.activityId)&&token(h.planId)&&typeof h.month==='string'&&!used.has(h.activityId)&&!ids.has(h.planId)&&!months.has(h.month)&&h.month<month,'invalid-history');
+  const noFit=h?.activityId===null&&h.fitAttached===false&&['interrupted','non-evaluable'].includes(h.state)&&h.result===null;
+  ck((noFit||token(h?.activityId)&&h.fitAttached!==false&&!used.has(h.activityId))&&token(h.planId)&&typeof h.month==='string'&&!ids.has(h.planId)&&!months.has(h.month)&&h.month<month,'invalid-history');
   const r=ledger.months.find(x=>x.month===h.month);
   ck(r?.kind==='ftp-review'&&['completed','interrupted','non-evaluable'].includes(r.state)&&r.state===h.state&&r.result===h.result,'history-ledger-divergent');
-  used.add(h.activityId);ids.add(h.planId);months.add(h.month);
+  if(!noFit)used.add(h.activityId);ids.add(h.planId);months.add(h.month);
  }
  ck(!used.has(binding.activityId)&&!ids.has(binding.planId),'reused-assessment');
  // Imported legacy assessment dates may exist without a local attempt record.
