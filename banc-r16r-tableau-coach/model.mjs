@@ -1,0 +1,18 @@
+// R16R — read-only unified coach dashboard. No simulated assessment is imported.
+import {inspectCoachContext} from '../banc-r16c-contexte-rendezvous/context.mjs';
+import {localDay} from '../banc-r10h-local-calendar/local.mjs';
+const ck=(x,m)=>{if(!x)throw Error(m)};
+const cautions={'stop-and-seek-medical-help':'Alerte de santé : ne pas poursuivre un effort ; demander un avis médical.','defer-intensity-review':'Charge ou ressenti : intensité à différer et à réexaminer.','review-before-intensity':'Réexamen nécessaire avant une séance intense.','insufficient-context':'Informations insuffisantes pour une décision sportive.','no-reported-alert':'Aucune alerte déclarée ; cela ne prouve pas une récupération suffisante.'};
+const slots={past:'Jour passé',unavailable:'Indisponible',unknown:'Disponibilité non renseignée','already-recorded':'Activité déjà enregistrée','available-not-selected':'Disponible, non retenu dans cet aperçu','coach-rest':'Repos proposé (expérimental)','review-required':'À réexaminer'};
+const missingLabels={'reference-cohorts-not-qualified':'Références de performance comparables à qualifier','appointment-history-not-connected':'Résultats réels des séances guidées et évaluations à raccorder','budget-history-not-connected':'Historique réel des charges prévisionnelles à raccorder','conditions-not-qualified':'Conditions matérielles et extérieures à vérifier'};
+export function dashboardModel(r,now){
+ ck(r?.schema==='R16C-coach-context-v1'&&r.context?.date===localDay(now)&&r.activePrescription===false&&r.exerciseClearance===false&&r.appointments?.verifiedFTP===null&&r.appointments?.canActivateAssessment===false,'context-not-qualified');
+ const c=r.context,a=r.appointments,v=c.coverage;
+ ck(c.activePrescription===false&&c.rows.every(x=>x.slot!=='candidate'&&x.minutes===null)&&Object.hasOwn(cautions,c.caution)&&r.missingIntegrations.every(x=>Object.hasOwn(missingLabels,x)),'unexpected-active-context');
+ const rows=c.rows.filter(x=>x.editable).map(x=>{ck(Object.hasOwn(slots,x.slot),'unknown-slot');return {date:x.date,today:x.today,label:slots[x.slot],slot:x.slot}});
+ return {schema:'R16R-dashboard-v1',date:c.date,localHistoryRead:r.localHistoryRead===true,coverage:{confirmed:c.confirmedDays,unknown:c.unknownDays,recent3Missing:v.windows.recent3.missing,recent7Missing:v.windows.recent7.missing,completeDailyTrend:v.completeDailyTrendAvailable},
+  duration:v.duration.windows.map(w=>({days:w.days,road:{sessions:w.byKind.road.sessions,median:w.byKind.road.medianDeclaredMinutes},indoor:{sessions:w.byKind.indoor.sessions,median:w.byKind.indoor.medianDeclaredMinutes}})),
+  caution:cautions[c.caution],wellbeingObservation:c.wellbeing.currentObservation,rows,appointment:{historyStatus:a.historyStatus,declaredReference:a.declaredReference,indicativeReviewDate:a.indicativeReviewDate,indicativeReviewDue:a.indicativeReviewDue,verifiedFTP:null,historyOptional:true,storePresent:a.storePresent},missing:r.missingIntegrations.map(k=>missingLabels[k]),activePrescription:false,recoveryEstimated:false,exerciseClearance:false,privateValuesExported:false};
+}
+export async function inspectDashboard(options={}){const r=await inspectCoachContext(options);return dashboardModel(r,Date.now())}
+export function diagnostic(m){return {schema:'R16R-P1-diagnostic-v1',status:'read-success',localHistoryRead:m.localHistoryRead,confirmedDays:m.coverage.confirmed,unknownDays:m.coverage.unknown,recent3Missing:m.coverage.recent3Missing,missingIntegrations:m.missing.length,verifiedFTPAvailable:false,activePrescription:false,privateValuesExported:false,recoveryEstimated:false}}
