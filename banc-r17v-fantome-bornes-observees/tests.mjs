@@ -16,5 +16,7 @@ export function runTests(){
  test('courte interruption du témoin de mouvement reste descriptive',()=>{const r=q({edit:p=>p.i>=100&&p.i<=120?{...p,speed:0}:p});return r.status==='observed-section-candidate'&&!r.physicalAbsenceOfLongStopsProven});
  test('original non modifié et bornes à revoir explicitement',()=>{const r=q();return r.originalModified===false&&r.requiresExplicitObservedBoundaryReview&&!r.referenceApproved&&!r.activePrescription});
  test('résumé sans points, durées ou coordonnées',()=>{const r=publicSummary(q());return !Object.hasOwn(r,'trace')&&!Object.hasOwn(r,'diagnostics')&&!r.privateValuesExported});
+ test('petite lacune préservée dans le tracé observé',()=>{const r=q({edit:p=>p.i===150?null:p});return r.status==='observed-section-candidate'&&r.trace.gaps.length===1&&r.trace.points.length===300});
+ test('borne GPS antérieure de plus d’une seconde refusée',()=>q({edit:p=>p.i===0?{...p,t:p.t-2}:p}).reason==='boundary-time');
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
