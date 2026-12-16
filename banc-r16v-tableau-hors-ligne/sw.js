@@ -59,7 +59,7 @@ const ASSETS={
   "banc-r9g-context/reader.mjs": "7f91c5bd2184ec73785f2be510eaf44ab995e1e6",
   "banc-r9h-journal/ledger.mjs": "ffa4abd8d6360faed4e00f4c5014673e36378eeb",
   "banc-r9i-journal/store.mjs": "35d76ae4ed104647b6d4594b57f93dbd35df5189",
-  "banc-r9j-collection/bridge.mjs": "870930fa7617da46efb3eff4b3e179bfea9297b9",
+  "banc-r9j-collection/bridge.mjs": "870930fa7617da36efb3eff4b3e179bfea9297b9",
   "banc-r9j-collection/collection.mjs": "5ee9e4c3873f13706c926fa0acfc1ba013498d65",
   "banc-r9j-collection/reader.mjs": "13727d792355023149663fc48a642645bb016ccc",
   "banc-r9k-storage/store.mjs": "37570e431dbb9271a0fa77cd0ed8183897c56a66",
