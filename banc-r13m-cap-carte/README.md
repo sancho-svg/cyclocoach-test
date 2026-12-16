@@ -1,1 +1,3 @@
 R13M : raccordement du cap de secours R13L à la carte locale R13K. Cap natif prioritaire, provenance estimée explicite, compteurs distincts, aucune substitution par la trace. 8 tests intégrés synthétiques et 27 ressources attendues. Chromium contrôle le chemin natif et la non-régression des capteurs, zoom et anti-veille. Pas de validation en mouvement réel, ni guidage actif. Anciennes versions conservées.
+
+Contrôle Chromium étendu : disparition du cap natif suivie de huit positions fictives successives, affichage de la provenance estimée, ancrage et zoom conservés, aucune nouvelle acquisition GPS, BLE cardiaque et anti-veille inchangés. Cette vérification automatique ne remplace pas l'essai terrain.
