@@ -1,0 +1,1 @@
+R12S-v1 : 42 contrôles, 16 ressources, projection géométrique sur les arêtes admissibles à 15 m maximum, ambiguïté à 4 m de la meilleure projection, découpage virtuel des arêtes orientées sans modification du réseau ni du GPX. Réutilise le cache public R12R. Les candidats ne prouvent ni le trajet original ni sa sécurité, aucune navigation active.
