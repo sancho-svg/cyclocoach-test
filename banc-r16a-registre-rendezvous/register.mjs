@@ -35,7 +35,7 @@ export function validateRegister(r){
 export function declareHistory(r,{explicit,expectedRevision,status,date:day=null,method=null}={},now){
  validateRegister(r);ck(explicit===true&&expectedRevision===r.revision&&Number.isSafeInteger(now)&&now>=0&&r.revision<1200,'stale-or-unconfirmed');
  const event={kind:'declare-history',explicit:true,status,date:day,method,recordedAt:now};
- const prior=r.events.at(-1);if(prior&&same({...prior,recordedAt:now},event))return r;
+ const prior=r.events.at(-1);ck(!prior||now>=prior.recordedAt,'clock-regressed');if(prior&&same({...prior,recordedAt:now},event))return r;
  return validateRegister({...r,revision:r.revision+1,events:[...r.events.map(e=>({...e})),event]});
 }
 export function reviewRegister(r,now){
