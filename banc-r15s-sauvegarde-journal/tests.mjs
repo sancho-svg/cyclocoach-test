@@ -1,4 +1,4 @@
-import {openFixture,dropFixture,readFixture,readRevision,saveFixture} from './store.mjs';
+import {openFixture,dropFixture,readFixture,readRevision,saveFixture} from '../banc-r15p-journal-transaction/store.mjs';
 import {fixture} from '../banc-r14o-protocoles-guides/tests.mjs';
 function command(n=1){
  const input=fixture(),date='2026-12-'+(19+n);input.selection.preview.ledger.months[1].date=date;input.selection.preview.rows[0].date=date;
