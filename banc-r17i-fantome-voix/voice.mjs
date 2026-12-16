@@ -31,10 +31,12 @@ export function createGhostVoice({mode}={}){
   pending=Object.freeze({id:++serial,t:s.t,kind:direction,text:phrases[direction],simulation:true,realAudioEnabled:false});return pending;
  }
  function consume(candidate,s){
-  if(ended||candidate!==pending||!pending||s.t!==pending.t||!permitted(s))return null;
-  const d=s.view?.delta;
-  if(pending.kind==='suspended'?s.view?.comparisonLabel!=='Comparaison suspendue':s.view?.status!=='matched-fixture'||d?.direction!==pending.kind||!Number.isSafeInteger(d.seconds)||d.seconds<policy.minDifferenceS){pending=null;return null}
-  lastAnnouncement=s.t;pending=null;return candidate;
+  if(ended||candidate!==pending||!pending)return null;
+  const offered=pending;pending=null;
+  if(s?.mode!=='simulation'||s.t!==offered.t||!permitted(s)||s.view?.schema!=='R17H-ghost-view-v1'||s.view.simulation!==true||s.view.activePrescription!==false)return null;
+  const d=s.view.delta;
+  if(offered.kind==='suspended'?s.view.comparisonLabel!=='Comparaison suspendue':s.view.status!=='matched-fixture'||d?.direction!==offered.kind||!Number.isSafeInteger(d.seconds)||d.seconds<policy.minDifferenceS)return null;
+  lastAnnouncement=s.t;return candidate;
  }
  function stop(){ended=true;pending=null}
  return Object.freeze({observe,consume,stop});
