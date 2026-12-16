@@ -20,5 +20,6 @@ export function runTests(){
  test('GPS ou horloge non qualifiés',()=>hold().observe(obs(5,1000,{gpsFresh:false})).state==='suspended'&&hold().observe(obs(10)).reason==='clock-or-observation-gap');
  test('plan sans lieu sûr ou preuve historique refusé',()=>reject(()=>createGuidedPause({mode:'simulation',plan:{...plan,safeZoneReviewed:false}}))&&reject(()=>createGuidedPause({mode:'simulation',plan:{...plan,historicalPauseVerified:false}})));
  test('mode réel et audio non autorisés',()=>reject(()=>createGuidedPause({mode:'live',plan}))&&!publicSummary(hold().status()).realAudioEnabled&&!publicSummary(hold().status()).privateValuesExported);
+ test('pause trop courte refusée',()=>reject(()=>createGuidedPause({mode:'simulation',plan:{...plan,durationMs:1000}})));
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
