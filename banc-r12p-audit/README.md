@@ -1,0 +1,1 @@
+R12P-v1 : réseau public fixe sur consentement ou JSON local, mémoire volatile. 22 tests, 12 ressources. Audit local des lacunes en deux sens. Aucun GPX ou point GPS envoyé, aucun candidat accepté comme original ou navigation réelle. Le test Chromium utilise une réponse réseau fictive, pas un service public réel. Aucun parcours personnel dans le dépôt.
