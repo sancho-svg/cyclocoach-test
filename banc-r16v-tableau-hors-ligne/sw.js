@@ -66,7 +66,7 @@ const ASSETS={
   "banc-r9l-direct/reader.mjs": "6bad60731ac9cb1648067b2b99ce495812c81c49",
   "banc-r9m-import/import.mjs": "78e50b4a6073701667b1a69d51ab48e4c3dd1582",
   "banc-r16v-tableau-hors-ligne/index.html": "e9f2087f7a29bc10f4761b9dc9428ed705e905d8",
-  "banc-r16v-tableau-hors-ligne/boot.mjs": "1bbefa33a3cccea071b8cf953f309bfdb3d3a37e",
+  "banc-r16v-tableau-hors-ligne/boot.mjs": "cb1c94b011cb74d2d87a1b11f797a35b32aa6dd0",
   "banc-r16t-coach-comparaisons/app.mjs": "0076c56165c69dd7e406728b98b61860e8743aa3",
   "banc-r16t-coach-comparaisons/comparisons-view.mjs": "812a1849e114d663d3b96e83d18a0dbeef861d6b",
   "banc-r16r-tableau-coach/model.mjs": "2ddebbbae2e86aea47c2ed8c97227b9c05d2a84b",
@@ -121,6 +121,13 @@ self.addEventListener('fetch',e=>{
  e.respondWith((async()=>{
   const cache=await caches.open(CACHE),r=await cache.match(url);
   if(await valid(r,sha))return r;
+  // Recovery is limited to the exact public pinned asset, never a private request.
+  try{
+   if(self.navigator.onLine!==false){
+    const fresh=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error'});
+    if(await valid(fresh,sha)){await cache.put(url,fresh.clone());return fresh}
+   }
+  }catch{}
   return new Response('Ressource hors connexion absente ou altérée. Repréparation nécessaire.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
  })());
 });
