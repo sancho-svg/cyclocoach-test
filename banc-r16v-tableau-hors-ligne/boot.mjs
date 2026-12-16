@@ -12,7 +12,7 @@ async function run(repair){
   if(repair){
    if(!navigator.onLine)throw Error('connexion requise pour préparer');
    await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
-   await navigator.serviceWorker.ready;
+   await new Promise((ok,no)=>{const timer=setTimeout(()=>no(Error('installation non confirmée')),120000);navigator.serviceWorker.ready.then(r=>{clearTimeout(timer);ok(r)},e=>{clearTimeout(timer);no(e)})});
    if(!navigator.serviceWorker.controller)await new Promise((ok,no)=>{const timer=setTimeout(()=>{navigator.serviceWorker.removeEventListener('controllerchange',on);no(Error('activation non confirmée'))},30000);function on(){if(navigator.serviceWorker.controller){clearTimeout(timer);navigator.serviceWorker.removeEventListener('controllerchange',on);ok()}}navigator.serviceWorker.addEventListener('controllerchange',on);on()});
   }
   const worker=navigator.serviceWorker.controller;if(!worker)throw Error('page non contrôlée');
