@@ -1,0 +1,67 @@
+import {parseGPX,MAX_BYTES} from '../h5d810/h6g3g6c46-gpx.mjs';
+import {publicQuery} from './batch.mjs';
+const $=id=>document.getElementById(id),VERSION='R12Q-v1',N=14,EXPECTED=28,MAX_NETWORK=15*1024*1024;
+let cache=null,tests=null,network=null,source=null,parsed=null,bytes=null,digest=null,result=null,status='not-run',busy=false,cancel=null,invalid=false,last=null;
+const ready=()=>cache?.ok&&cache.version===VERSION&&cache.passed===N&&cache.total===N&&tests?.passed===EXPECTED&&tests?.total===EXPECTED;
+const offline=()=>ready()&&!navigator.onLine&&!document.hidden&&!invalid;
+const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
+function buttons(){
+ const free=ready()&&!busy&&!document.hidden&&!invalid;
+ $('consent').disabled=!free||!navigator.onLine;$('fetch').disabled=!free||!navigator.onLine||!$('consent').checked;
+ $('network').disabled=!free;$('gpx').disabled=!free||!offline()||!network;
+ $('item').disabled=!free||!offline()||!parsed;$('audit').disabled=!free||!offline()||!parsed||!network;
+ $('cancel').disabled=!cancel;$('export').disabled=busy||!last||document.hidden;
+}
+function clearAudit(){parsed=null;bytes=null;digest=null;result=null;status='not-run';last=null;$('item').replaceChildren();$('gpx').value='';$('result').textContent='En attente.'}
+function snapshot(){last={version:VERSION,cache,tests,source,status,result,networkAtEnd:navigator.onLine,interrupted:invalid,originalFileModified:false,coordinatesExported:false,routeGuidanceActive:false,gpsAccuracyValidated:false}}
+function parseNetwork(text){const p=JSON.parse(text);if(!p||p.remark||!Array.isArray(p.elements)||!p.elements.length||p.elements.length>50000)throw Error('Paquet non admissible ou incomplet');return p.elements}
+async function readResponse(r){
+ if(!r.ok||!r.body)throw Error('Réponse indisponible');
+ const reader=r.body.getReader(),chunks=[];let total=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>MAX_NETWORK)throw Error('Réseau trop volumineux');chunks.push(value)}}
+ catch(e){await reader.cancel().catch(()=>{});throw e}
+ const b=new Uint8Array(total);let at=0;for(const x of chunks){b.set(x,at);at+=x.length}return new TextDecoder('utf-8',{fatal:true}).decode(b);
+}
+$('reload').onclick=()=>location.reload();
+$('consent').onchange=buttons;
+$('fetch').onclick=async()=>{
+ if(!ready()||busy||!navigator.onLine||!$('consent').checked||document.hidden||invalid)return;
+ busy=true;network=null;source=null;clearAudit();buttons();$('networkStatus').textContent='Téléchargement de la zone publique…';
+ try{
+  for(const url of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
+   if(!navigator.onLine||document.hidden||invalid)break;
+   try{const r=await fetch(url,{method:'POST',body:new URLSearchParams({data:publicQuery()}),signal:AbortSignal.timeout(45000),credentials:'omit',referrerPolicy:'no-referrer'});const elements=parseNetwork(await readResponse(r));if(!navigator.onLine||document.hidden||invalid)throw Error('interrupted');network=elements;source='public-overpass';break}catch{}
+  }
+  if(!network)throw Error('Réseau indisponible');
+  $('networkStatus').textContent='Réseau prêt en mémoire. Coupe Internet sans recharger.';
+ }catch{$('networkStatus').textContent='Réseau non chargé. Réessayer ou importer un JSON Overpass.'}finally{busy=false;buttons()}
+};
+$('network').onchange=async()=>{
+ if(!ready()||busy||document.hidden||invalid)return;const f=$('network').files[0];if(!f)return;
+ busy=true;network=null;source=null;clearAudit();buttons();
+ try{if(f.size<=0||f.size>MAX_NETWORK)throw Error();const elements=parseNetwork(await f.text());if(invalid||document.hidden)throw Error();network=elements;source='local-json';$('networkStatus').textContent='Réseau prêt en mémoire. Coupe Internet sans recharger.'}
+ catch{$('networkStatus').textContent='Paquet non admissible ou incomplet.'}finally{busy=false;buttons()}
+};
+$('gpx').onchange=async()=>{
+ if(!offline()||busy||!network)return;const f=$('gpx').files[0];parsed=null;bytes=null;digest=null;result=null;last=null;status='not-run';$('item').replaceChildren();if(!f)return;
+ busy=true;buttons();try{if(f.size<=0||f.size>MAX_BYTES)throw Error();const b=new Uint8Array(await f.arrayBuffer()),h=await hash(b),p=parseGPX(b);if(!offline()||await hash(b)!==h)throw Error();bytes=b;digest=h;parsed=p;for(let i=0;i<p.items.length;i++){const o=document.createElement('option');o.value=i;o.textContent='Trace ou itinéraire '+(i+1);$('item').append(o)}$('result').textContent='GPX lu sans écriture. Lancer l’audit.'}catch{status='parse-refused';$('result').textContent='GPX non admissible.';snapshot()}finally{busy=false;buttons()}
+};
+$('item').onchange=()=>{last=null;result=null;status='not-run';$('result').textContent='Trace sélectionnée.';buttons()};
+function runWorker(item,elements){return new Promise((ok,no)=>{
+ let w,timer,settled=false;const finish=(r,e)=>{if(settled)return;settled=true;clearTimeout(timer);w?.terminate();cancel=null;e?no(Error(e)):ok(r)};
+ try{w=new Worker(new URL('./worker.mjs',import.meta.url),{type:'module'});cancel=()=>finish(null,'cancelled');buttons();w.onmessage=e=>{const r=e.data?.result;if(e.data?.ok===true&&r?.schema==='R12Q-gap-audit-v1'&&r.coordinatesExported===false&&r.originalModified===false&&r.routeGuidanceActive===false&&r.continuityProven===false)finish(r,null);else finish(null,'audit-error')};w.onerror=e=>{e.preventDefault();finish(null,'worker-error')};w.onmessageerror=()=>finish(null,'worker-error');timer=setTimeout(()=>finish(null,'timeout'),30000);w.postMessage({item,elements})}catch{finish(null,'worker-error')}
+})}
+$('cancel').onclick=()=>cancel?.();
+$('audit').onclick=async()=>{
+ if(!offline()||busy||!parsed||!network)return;busy=true;result=null;last=null;status='running';buttons();$('result').textContent='Audit local en cours…';
+ try{const r=await runWorker(parsed.items[Number($('item').value)],network);if(!offline()||await hash(bytes)!==digest||!offline())throw Error('interrupted');result=r;status=r.status;const lines=r.modes?Object.entries(r.modes).map(([k,x])=>(k==='forward'?'Sens normal':'Sens inverse')+' : '+Object.entries(x).map(([a,b])=>a+' = '+b).join(' ; ')):[];$('result').textContent='Audit : '+status+(r.limitReason?' ('+r.limitReason+')':'')+' — '+r.checkedGaps+'/'+r.gaps+' lacunes.\n'+lines.join('\n')+'\nAucun raccord ni guidage validé.'}
+ catch(e){status=invalid?'interrupted':['cancelled','timeout','audit-error','worker-error','interrupted'].includes(e.message)?e.message:'audit-error';$('result').textContent='Audit non terminé : '+status}
+ finally{snapshot();busy=false;buttons()}
+};
+$('export').onclick=()=>{if(!last||busy||document.hidden)return;const d={...last,exportedOnline:navigator.onLine},u=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='diagnostic-R12Q.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+function invalidate(){if(busy){invalid=true;cancel?.()}buttons()}
+window.addEventListener('online',invalidate);window.addEventListener('offline',()=>{if(busy)invalidate();else buttons()});window.addEventListener('pagehide',invalidate);document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)invalidate();else buttons()});
+navigator.serviceWorker?.addEventListener('controllerchange',()=>{invalid=true;invalidate()});
+function testWorker(){return new Promise((ok,no)=>{const w=new Worker(new URL('./worker.mjs',import.meta.url),{type:'module'});let timer;const end=(value,error)=>{clearTimeout(timer);w.terminate();error?no(Error(error)):ok(value)};timer=setTimeout(()=>end(null,'test-timeout'),30000);w.onmessage=e=>e.data?.ok===true&&e.data.tests?.total===EXPECTED?end(e.data.tests):end(null,'test-error');w.onerror=()=>end(null,'test-error');w.postMessage({tests:true})})}
+async function setup(){try{const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}),c=navigator.serviceWorker.controller;if(!c||c.scriptURL!==new URL('./sw.js',location.href).href){$('status').textContent='Recharger en ligne après installation.';return}cache=await new Promise((ok,no)=>{const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();no(Error())},30000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();ok(e.data)};c.postMessage('audit-r12q',[ch.port2])});$('cache').textContent=cache.passed+'/'+N+' ressources vérifiées.';if(reg.waiting){invalid=true;$('status').textContent='Mise à jour : fermer et rouvrir en ligne.';return}$('status').textContent='Contrôles en cours…';tests=await testWorker();$('status').textContent=tests.passed+'/'+tests.total+' contrôles réussis. '+(ready()?'Banc prêt.':'Banc non admissible.');buttons()}catch{$('status').textContent='Cache non confirmé. Recharger en ligne.'}}
+buttons();setup();

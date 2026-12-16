@@ -1,0 +1,1 @@
+R12Q : version indépendante. Indexation des arêtes OSM et des nœuds, plafond de 200 000 arêtes brutes et 20 000 points par voie, 50 000 éléments et limites de recherche conservées. Motif exact de plafond et compteurs agrégés. 28 tests dont un grand réseau fictif ; aucune validation routière réelle, aucun GPX privé publié.
