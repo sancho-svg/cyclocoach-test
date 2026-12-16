@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
+import {resolve,dirname,extname} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const server=createServer(async(req,res)=>{try{const p=new URL(req.url,'http://127.0.0.1').pathname;if(p==='/banc-r16f-declaration-interface/index.html'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(await readFile(resolve(root,'.'+p)));return}if(p==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Fixture R16B</title>');return}if(!/^\/banc-[a-zA-Z0-9-]+\/[a-zA-Z0-9_-]+\.mjs$/.test(p)&&!/^\/banc-r4p18\/historique\/[a-zA-Z0-9_-]+\.mjs$/.test(p)&&!/^\/h5d810\/[a-zA-Z0-9_-]+\.mjs$/.test(p))throw Error();res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});res.end(await readFile(resolve(root,'.'+p)))}catch{res.writeHead(404);res.end()}});
+await new Promise(ok=>server.listen(0,'127.0.0.1',ok));let browser;
+try{const {chromium}=await import(pathToFileURL(resolve(process.env.CYCLOCOACH_PLAYWRIGHT,'node_modules/playwright/index.mjs')).href);browser=await chromium.launch({headless:true});const p=await browser.newPage();await p.goto('http://127.0.0.1:'+server.address().port);const b=await p.evaluate(async()=>{const {runBrowserTests}=await import('/banc-r16b-stockage-rendezvous/tests.mjs');return runBrowserTests()});console.log(JSON.stringify(b));assert.equal(b.total,8);assert.equal(b.passed,8);
+const ctx=await browser.newContext({acceptDownloads:true});const ui=await ctx.newPage();const errors=[];ui.on('pageerror',e=>errors.push(String(e.message)));
+try{
+ await ui.goto('http://127.0.0.1:'+server.address().port+'/banc-r16f-declaration-interface/index.html');
+ await ui.waitForFunction(()=>document.querySelector('#module').textContent==='R16F-P1 prêt.');
+ assert.equal(await ui.locator('#read').isDisabled(),true);
+ await ctx.setOffline(true);
+ await ui.waitForFunction(()=>!document.querySelector('#read').disabled);
+ await ui.locator('#read').click();
+ await ui.waitForFunction(()=>!document.querySelector('#export').disabled);
+ assert.match(await ui.locator('#current').textContent(),/Registre absent, non créé/);
+ assert.equal((await ui.evaluate(()=>indexedDB.databases())).length,0);
+ assert.equal(await ui.locator('#save').isDisabled(),true);
+ await ui.locator('#status').selectOption('declared-assessment');
+ await ui.locator('#date').fill('2020-06-16');await ui.locator('#method').selectOption('reference-no-power');
+ assert.equal(await ui.locator('#save').isDisabled(),true);
+ await ui.locator('#explicit').check();
+ assert.equal(await ui.locator('#save').isDisabled(),false);
+ await ui.locator('#save').click();
+ await ui.waitForFunction(()=>document.querySelector('#phase').textContent.includes('enregistrée et relue'));
+ assert.match(await ui.locator('#current').textContent(),/2020-12-16/);
+ assert.match(await ui.locator('#current').textContent(),/Aucune FTP vérifiée/);
+ const p=ui.waitForEvent('download');await ui.locator('#export').click();const dl=await p;
+ assert.equal(dl.suggestedFilename(),'diagnostic-R16F-rendezvous.json');
+ const j=JSON.parse(await readFile(await dl.path(),'utf8'));
+ assert.equal(j.status,'write-verified');assert.equal(j.postWriteVerified,true);assert.equal(j.privateValuesExported,false);assert.equal(j.verifiedFTPAvailable,false);assert.equal(JSON.stringify(j).includes('2020'),false);assert.equal(JSON.stringify(j).includes('reference-no-power'),false);
+ await ui.locator('#read').click();await ui.waitForFunction(()=>document.querySelector('#phase').textContent.includes('Lecture terminée'));
+ assert.match(await ui.locator('#current').textContent(),/2020-06-16/);
+ await ctx.setOffline(false);await ui.waitForFunction(()=>document.querySelector('#read').disabled);assert.equal(await ui.locator('#save').isDisabled(),true);
+ assert.equal(errors.length,0);
+ console.log('R16F-P1 : 7 groupes de contrôles interface réussis (réseau, lecture, absence de création, consentement, écriture, diagnostic, relecture)');
+}finally{await ctx.close()}
+}finally{await browser?.close();await new Promise(ok=>server.close(ok))}
