@@ -6,6 +6,7 @@ const fixture=n=>typeof n==='string'&&/^cyclocoach-r16b-fixture-[A-Za-z0-9_-]{1,
 const guard=n=>ck(n===REAL||fixture(n),'database-not-allowed');
 export function openRegister(name=REAL,{create=false,explicit=false}={}){
  guard(name);ck(!create||explicit===true,'initialization-not-confirmed');
+ if(name===REAL&&create)ck(typeof navigator!=='undefined'&&!navigator.onLine&&typeof document!=='undefined'&&!document.hidden,'offline-visible-required');
  return new Promise((ok,no)=>{const r=indexedDB.open(name,1);let failed=false,absent=false;
  r.onupgradeneeded=e=>{if(!create){failed=true;absent=e.oldVersion===0;r.transaction.abort();return}r.result.createObjectStore('register')};
  r.onerror=()=>{if(absent)ok(null);else no(Error('open-refused'))};r.onblocked=()=>{failed=true;no(Error('blocked'))};
