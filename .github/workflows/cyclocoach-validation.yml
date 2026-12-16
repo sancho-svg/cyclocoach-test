@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R14O, structure des protocoles guidés
+        run: node --input-type=module -e "import {runTests} from './banc-r14o-protocoles-guides/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==17||r.passed!==17) process.exit(1);"
+
       - name: Vérifier R14N, choix automatique et diversité des thèmes guidés
         run: node --input-type=module -e "import {runTests} from './banc-r14n-themes-guides/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==15||r.passed!==15) process.exit(1);"
 
