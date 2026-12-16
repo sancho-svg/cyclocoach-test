@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R12G et audit des diagnostics GPS
+        run: node --input-type=module -e "import {runAuditTests} from './banc-r12g-audit/tests.mjs'; const r=runAuditTests(); console.log(JSON.stringify(r)); if(r.total!==18||r.passed!==18) process.exit(1);"
+
       - name: Vérifier R12E et motifs des rejets GPS
         run: node --input-type=module -e "import {runQualityTests} from './banc-r12e-qualite/tests.mjs'; import {runAcquisitionTests} from './banc-r12e-qualite/acquisition-tests.mjs'; const a=runQualityTests(),b=runAcquisitionTests(); console.log(JSON.stringify({a,b})); if(a.total!==16||a.passed!==16||b.total!==19||b.passed!==19) process.exit(1);"
 
