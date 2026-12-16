@@ -31,7 +31,7 @@ export async function runTests(){
  await test('aucune sélection si enveloppe incompatible',async()=>{const r=await run({limits:{...limits,distanceKm:[20,30]}});return r.candidate===null&&r.read.primary===3&&r.inspected===0});
  await test('doublon refusé par catalogue',()=>reject(()=>run({},[...files,files[0]])));
  await test('interruption sans résultat',async()=>{let active=true;return reject(()=>run({active:()=>active,progress:n=>{if(n===2)active=false}}))});
- await test('diagnostic sans trace ni empreintes',async()=>{const r=await run(),s=JSON.stringify(publicSummary(r));return ![idA,idB,idC].some(x=>s.includes(x))&&!s.includes('lat')&&!r.activePrescription});
+ await test('diagnostic sans trace ni empreintes',async()=>{const r=await run(),s=JSON.stringify(publicSummary(r));return ![idA,idB,idC].some(x=>s.includes(x))&&!['lat','lon','points','trace','activityId','candidate','date','source'].some(k=>s.includes(JSON.stringify(k)+':'))&&!r.activePrescription});
  await test('mode réel refusé',()=>reject(()=>run({mode:'live'})));
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
