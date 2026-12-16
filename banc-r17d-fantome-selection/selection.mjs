@@ -1,4 +1,5 @@
 // R17D — fixture-only selection against an explicit preparatory envelope.
+import {assessPauses} from '../banc-r17j-fantome-sans-pause/pauses.mjs';
 import {prepareGhost} from '../banc-r17a-fantome-chronologie/timeline.mjs';
 import {readFIT} from '../banc-r4p18/historique/a22v3--historique--fit.mjs';
 import {localDay} from '../banc-r10h-local-calendar/local.mjs';
@@ -17,14 +18,14 @@ export function shortlist({mode,catalog,limits,now,used=[]}={}){
   if(E+k[0]*1000+k[1]>now||!range(age,...limits.ageDays)||!range(k[2]/60000,...limits.durationMinutes)||!range(k[3]/100000,...limits.distanceKm))continue;
   // Prefer a representative historical duration, not a speed record.
   const target=(limits.durationMinutes[0]+limits.durationMinutes[1])/2;
-  out.push({id:a.primary.id,date,age,durationMinutes:k[2]/60000,distanceKm:k[3]/100000,reviewKey:a.reviewKey,source:a.primary.source,durationDeviation:Math.abs(k[2]/60000-target)});
+  out.push({id:a.primary.id,date,age,durationMinutes:k[2]/60000,distanceKm:k[3]/100000,reviewKey:a.reviewKey,source:a.primary.source,declaredPauseMs:k[1]-k[2],durationDeviation:Math.abs(k[2]/60000-target)});
  }
- out.sort((a,b)=>a.durationDeviation-b.durationDeviation||a.age-b.age||a.id.localeCompare(b.id));
+ out.sort((a,b)=>Number(a.declaredPauseMs!==0)-Number(b.declaredPauseMs!==0)||a.durationDeviation-b.durationDeviation||a.age-b.age||a.id.localeCompare(b.id));
  return {schema:'R17D-shortlist-v1',source:[...catalog.source],candidates:out.slice(0,12),matchingMetadata:out.length,limits:structuredClone(limits),simulation:true,activePrescription:false};
 }
 export async function selectGhost({mode,catalog,limits,now,used=[],resolveOriginal,active=()=>true}={}){
  ck(typeof resolveOriginal==='function'&&active(),'resolver-required');
- const list=shortlist({mode,catalog,limits,now,used}),rejected={};let inspected=0;
+ const list=shortlist({mode,catalog,limits,now,used}),rejected={};let inspected=0,best=null;
  const exclude=reason=>{rejected[reason]=(rejected[reason]??0)+1};
  for(const c of list.candidates){
   ck(active(),'interrupted');const raw=await resolveOriginal(c.id,c.source);ck(active(),'interrupted');inspected++;
@@ -32,15 +33,20 @@ export async function selectGhost({mode,catalog,limits,now,used=[],resolveOrigin
   // A mismatching hash/CRC is a hard integrity error, not a reason to silently select another file.
   const r=await prepareGhost({raw,expectedHash:c.id,active});
   if(!r.fullElapsedReplayCandidate){exclude(r.reason);continue}
-  const s=readFIT(raw).find(x=>x.global===18).fields,k=JSON.parse(c.reviewKey);
+  const messages=readFIT(raw),s=messages.find(x=>x.global===18).fields,k=JSON.parse(c.reviewKey);
   ck(s[2]===k[0]&&s[7]===k[1]&&s[8]===k[2]&&s[9]===k[3],'metadata-divergent');
   const ascent=s[22];
   if(!Number.isSafeInteger(ascent)||ascent<0||ascent>=65535){exclude('ascent-unavailable');continue}
   if(!range(ascent,...limits.ascentM)){exclude('ascent-outside-envelope');continue}
   if(!range(r.trace.lengthM/1000,...limits.distanceKm)){exclude('gps-distance-outside-envelope');continue}
   ck(active(),'interrupted');
-  return {schema:'R17D-selection-v1',status:'fixture-candidate',candidate:{...c,ascentM:ascent,trace:r.trace},source:list.source,inspected,rejected,matchingMetadata:list.matchingMetadata,simulation:true,routeFeasibilityVerified:false,weatherQualified:false,activePrescription:false,originalModified:false};
+  const pauseEvidence=assessPauses(messages,r.trace,{active});
+  if(pauseEvidence.tier===null){exclude(pauseEvidence.reason);continue}
+  if(!best||pauseEvidence.tier<best.pauseEvidence.tier)best={...c,ascentM:ascent,trace:r.trace,pauseEvidence};
+  if(best.pauseEvidence.tier===1)break;
  }
+ if(best&&best.pauseEvidence.tier!==1&&list.matchingMetadata>list.candidates.length){exclude('better-reference-not-ruled-out');best=null}
+ if(best)return {schema:'R17D-selection-v1',status:'fixture-candidate',candidate:best,source:list.source,inspected,rejected,matchingMetadata:list.matchingMetadata,simulation:true,routeFeasibilityVerified:false,weatherQualified:false,activePrescription:false,originalModified:false};
  return {schema:'R17D-selection-v1',status:'no-qualified-candidate',candidate:null,source:list.source,inspected,rejected,matchingMetadata:list.matchingMetadata,simulation:true,routeFeasibilityVerified:false,weatherQualified:false,activePrescription:false,originalModified:false};
 }
-export function publicSummary(r){return {schema:r.schema,status:r.status,inspected:r.inspected,matchingMetadata:r.matchingMetadata,rejected:r.rejected,candidateAvailable:!!r.candidate,routeFeasibilityVerified:false,weatherQualified:false,activePrescription:false,simulation:true,privateValuesExported:false}}
+export function publicSummary(r){return {schema:r.schema,status:r.status,inspected:r.inspected,matchingMetadata:r.matchingMetadata,rejected:r.rejected,candidateAvailable:!!r.candidate,pausePreferenceTier:r.candidate?.pauseEvidence?.tier??null,routeFeasibilityVerified:false,weatherQualified:false,activePrescription:false,simulation:true,privateValuesExported:false}}
