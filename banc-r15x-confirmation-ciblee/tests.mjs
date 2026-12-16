@@ -48,3 +48,21 @@ export function runTests(){
  test('sources intactes et résumé sans dates',()=>{const a=make(),s=JSON.stringify(a);add(a);const p=publicSummary(confirmationPreview(a.c,a.now));return s===JSON.stringify(a)&&!JSON.stringify(p).includes('2026')&&!p.automaticConfirmation});
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
+
+import {commitFixture} from './confirm.mjs';
+export async function runBrowserTests(){
+ const checks=[],test=async(name,f)=>{try{checks.push({name,ok:(await f())===true})}catch(e){checks.push({name,ok:false,error:String(e.message)})}},reject=async f=>{try{await f();return false}catch{return true}};
+ const name='cyclocoach-r15x-fixture-transaction',drop=()=>new Promise((ok,no)=>{const r=indexedDB.deleteDatabase(name);r.onsuccess=ok;r.onerror=r.onblocked=no});
+ const a=make(),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);let db;
+ await drop();
+ try{
+  db=await new Promise((ok,no)=>{const r=indexedDB.open(name,1);r.onupgradeneeded=()=>r.result.createObjectStore('ledger').put(a.c.ledger,'head');r.onsuccess=()=>ok(r.result);r.onerror=no});
+  const read=()=>new Promise((ok,no)=>{const tx=db.transaction('ledger','readonly'),r=tx.objectStore('ledger').get('head');tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=no});
+  await test('interruption avant écriture laisse registre intact',async()=>{let calls=0;return await reject(()=>commitFixture(db,a.c,command(a),a.now,{active:()=>++calls<2}))&&same(await read(),a.c.ledger)});
+  await test('ajout transactionnel relu et ancien historique intact',async()=>{const r=await commitFixture(db,a.c,command(a),a.now);return same(await read(),r)&&r.records.length===14&&a.c.ledger.records.every(x=>same(x,r.records.find(q=>q.date===x.date)))});
+  await test('seconde écriture périmée refusée',()=>reject(()=>commitFixture(db,a.c,command(a),a.now)));
+  await test('deux demandes concurrentes : une seule modification',async()=>{a.c.ledger=await read();const cmd=command(a,[a.c.inv.rows[40].date]);const r=await Promise.allSettled([commitFixture(db,a.c,cmd,a.now),commitFixture(db,a.c,cmd,a.now)]);return r.filter(x=>x.status==='fulfilled').length===1&&(await read()).records.length===15});
+  await test('relecture après fermeture conserve les ajouts',async()=>{const old=await read();db.close();db=await new Promise((ok,no)=>{const r=indexedDB.open(name,1);r.onsuccess=()=>ok(r.result);r.onerror=no});return same(await read(),old)});
+ }finally{db?.close();await drop()}
+ return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
+}
