@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>CycloCoach AI — R15U · Lecture de l’historique</title>
+<style>
+:root{color-scheme:light;font:17px/1.5 system-ui,sans-serif;background:#f4f6f8;color:#18212b}body{max-width:780px;margin:auto;padding:16px}h1{font-size:1.55rem;margin:.5rem 0}h2{font-size:1.2rem}section{background:white;border:1px solid #d6dbe0;border-radius:12px;padding:16px;margin:12px 0}button{font:inherit;font-weight:650;min-height:48px;width:100%;margin:5px 0;border:0;border-radius:9px;background:#1565b5;color:white;padding:10px;cursor:pointer}button:disabled{background:#d9dce0;color:#46505a;cursor:default}#cancel:not(:disabled){background:#a64b13}p{margin:.5rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:8px 0}.note{font-size:.92rem;color:#374151}.state{font-weight:700}#phase{min-height:3em}footer{font-size:.9rem;color:#475569}</style></head>
+<body><header><p class="note">Banc indépendant · R15U-P1</p><h1>CycloCoach AI</h1><p>Lecture réelle de l’historique cycliste</p></header>
+<section><h2>Préparation</h2><p id="module" class="state" role="status">Chargement des composants…</p><p id="network" class="state">Vérification du réseau…</p><p>Après le chargement, coupe Internet sans actualiser la page. Aucun vélo ni capteur nécessaire. La lecture reste locale et ne modifie pas les FIT, le calendrier ni les observations.</p><p class="note">Ce banc vérifie une lecture hors connexion après chargement ; il ne valide pas encore la réouverture hors ligne de la page.</p>
+<button id="run" disabled>Lire l’historique local</button><button id="cancel" disabled>Arrêter la lecture</button><p id="phase" role="status" aria-live="polite">En attente.</p></section>
+<section><h2>Résultat de la lecture</h2><pre id="result">Aucune lecture effectuée.</pre></section>
+<section><h2>Diagnostic</h2><p>Le JSON contient uniquement des compteurs et états techniques, pas de FIT, de dates de sorties, de durées, de valeurs cardiaques ni de ressentis.</p><button id="export" disabled>Exporter le diagnostic JSON</button><p id="exportState" role="status"></p></section>
+<footer>Lecture expérimentale : aucune séance activée, aucun score de récupération, aucune modification des anciennes versions.</footer>
+<script type="module" src="./app.mjs"></script></body></html>
