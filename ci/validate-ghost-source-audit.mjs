@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {classifyRoad,comparePairedRoad,inspectCollectionSources} from '../banc-r18p-fantome-audit-sources/audit.mjs';
+import {readFIT} from '../banc-r4p18/historique/a22v3--historique--fit.mjs';
+import {roadFixture} from '../banc-r17m-fantome-gps-lacunes/fixture.mjs';
+import {prepareBundle} from '../banc-r8f2-stockage/sources.mjs';
+import {hash} from '../banc-r8f2-stockage/storage.mjs';
+import {crc32} from '../banc-r8b-sources/zip.mjs';
+let n=0;
+const test=(fn)=>{fn();n++};
+const make=opts=>roadFixture({elapsed:360,...opts}),q=opts=>classifyRoad(readFIT(make(opts)));
+const good=q({}),frac=q({elapsed:360.4}),lead=q({edit:r=>({...r,missingGps:r.i<3})}),bad=q({edit:r=>({...r,missingGps:r.i<3||r.i>=120&&r.i<=135})}),tail=q({edit:r=>({...r,missingGps:r.i>350})}),none=q({edit:r=>({...r,missingGps:true})});
+test(()=>{assert.equal(good.exactBounds,true);assert.equal(good.startBand,'exact');assert.equal(good.endBand,'exact');assert.equal(good.referenceApproved,false)});
+test(()=>{assert.equal(frac.fractional,true);assert.equal(frac.endBand,'upTo1s');assert.equal(frac.endSide,'before');assert.equal(frac.fractionalEndWithin1s,true);assert.equal(frac.exactBounds,false)});
+test(()=>{assert.equal(lead.startBand,'upTo5s');assert.equal(lead.startSide,'after');assert.equal(lead.leadingMissing,true);assert.equal(lead.legacyReason,'gps-endpoint-unqualified');assert.equal(lead.bothWithin1s,false)});
+test(()=>{assert.equal(bad.legacyReason,'gps-endpoint-unqualified');assert.equal(bad.longGap,true);assert.equal(bad.interiorMissing,true)});
+test(()=>{assert.equal(tail.trailingMissing,true);assert.equal(tail.endBand,'upTo15s');assert.equal(tail.endSide,'before')});
+test(()=>{assert.equal(none.insufficientGps,true);assert.equal(none.startBand,'unknown');assert.equal(none.endBand,'unknown');assert.equal(none.exactBounds,false)});
+test(()=>{const p=comparePairedRoad(bad,good);assert.equal(p.endpoint,'alternateOnly');assert.equal(p.alternateFewerLongGaps,true);assert.equal(p.alternateFewerInteriorGaps,true);assert.equal(p.section,'alternateOnly')});
+test(()=>{const p=comparePairedRoad(good,good);assert.equal(p.endpoint,'both');assert.equal(p.section,'both');assert.equal(p.alternateFewerLongGaps,false)});
+test(()=>assert.throws(()=>classifyRoad(readFIT(make({})),{active:()=>false}),/road-type-divergent|interrupted/));
+function stored(name,raw){
+ const n=new TextEncoder().encode(name),b=new Uint8Array(raw),l=30+n.length+b.length,c=46+n.length,out=new Uint8Array(l+c+22),v=new DataView(out.buffer),u16=(p,x)=>v.setUint16(p,x,true),u32=(p,x)=>v.setUint32(p,x,true),crc=crc32(b);
+ u32(0,0x04034b50);u16(4,20);u32(14,crc);u32(18,b.length);u32(22,b.length);u16(26,n.length);out.set(n,30);out.set(b,30+n.length);
+ u32(l,0x02014b50);u16(l+4,20);u16(l+6,20);u32(l+16,crc);u32(l+20,b.length);u32(l+24,b.length);u16(l+28,n.length);out.set(n,l+46);u32(l+c,0x06054b50);u16(l+c+8,1);u16(l+c+10,1);u32(l+c+12,c);u32(l+c+16,l);return out.buffer;
+}
+const raw=make({}),id=await hash(raw),hex=x=>Array.from(new Uint8Array(x),n=>n.toString(16).padStart(2,'0')).join('');
+const bundle=await prepareBundle(new Blob([JSON.stringify({format:'CycloCoach',version:1,settings:[{id:'profile',value:{rest:60,max:180,threshold:150}}],rides:[{id,fit:hex(raw)}]})]),new Blob([stored('test.fit',raw)]));
+const added=new Blob([make({start:1165399200+86400,edit:r=>({...r,missingGps:r.i<3||r.i>340})})]);
+const phases=[];const r=await inspectCollectionSources(bundle,[added],{phase:(...a)=>phases.push(a)}),p=r.public;
+test(()=>{assert.equal(p.activities,2);assert.equal(p.originals,3);assert.equal(p.roadActivities,2);assert.equal(p.read.primary,2);assert.equal(p.read.alternate,1)});
+test(()=>{assert.equal(p.groups.primary.cyclocoach.total,1);assert.equal(p.groups.primary.coros.total,1);assert.equal(p.groups.alternate.coros.total,1);assert.equal(p.pairs.roadPaired,1);assert.equal(p.pairs.endpoint.both,1)});
+test(()=>{assert.equal(p.primaryRoad.leadingMissing,1);assert.equal(p.primaryRoad.trailingMissing,1);assert.equal(p.alternateRoad.leadingMissing,0);assert.equal(p.alternateAutomaticallyPromoted,false);assert.equal(p.referenceApproved,false);assert.equal(p.privateValuesExported,false)});
+test(()=>{const publicJson=JSON.stringify(p);assert.ok(!publicJson.includes(id));assert.ok(!publicJson.includes('startFitSeconds'));assert.ok(!publicJson.includes('coordinates'));assert.ok(!publicJson.includes('fingerprints'));assert.ok(phases.some(a=>a[0]==='paires'))});
+await assert.rejects(inspectCollectionSources(bundle,[added],{active:()=>false}));n++;
+console.log('R18P : '+n+'/'+n+' contrôles des horloges, lacunes, origine et paires.');
