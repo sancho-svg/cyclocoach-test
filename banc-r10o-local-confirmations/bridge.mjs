@@ -1,4 +1,4 @@
-import {dayInventory,reconcile,openLedger,readLedger,writeLedger,emptyLedger} from './ledger.mjs';
+import {dayInventory,reconcile,openLedger,readLedger,writeLedger} from './ledger.mjs';
 import {localDay} from '../banc-r10h-local-calendar/local.mjs';
 import {localTrends} from '../banc-r10n-local-trends/trends.mjs';
 import {conditionalBounds} from '../banc-r10m-conditional-load/conditional.mjs';
@@ -30,7 +30,7 @@ export async function inspectConfirmations(now,options={}){
  check(all.activities===q.activities&&Object.values(all.modes).reduce((s,n)=>s+n,0)===q.activities,'Inventaire technique divergent');
  const c=conditionalBounds(q,raw.privateDailyProfile);
 
- const snapshot=dayInventory(col.catalog,now);let ledger,db;try{db=await openLedger(undefined,{create:options.existingLedgerOnly!==true});ledger=await readLedger(db)}catch(e){if(options.existingLedgerOnly===true&&e.message==='Base de confirmations absente')ledger=emptyLedger();else throw e}finally{db?.close()}
+ const snapshot=dayInventory(col.catalog,now),db=await openLedger();let ledger;try{ledger=await readLedger(db)}finally{db.close()}
  check(active(),'Interruption');return {c,inv,snapshot,ledger,activities:q.activities};
 }
 export function review(state){
