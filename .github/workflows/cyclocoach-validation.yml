@@ -36,6 +36,12 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier R18N, contrat du lecteur isolé
+        run: node ci/validate-ghost-worker-client.mjs
+
+      - name: Vérifier R18N, lecture locale isolée et annulation
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-ghost-worker.mjs
+
       - name: Vérifier R18M, cache direct et adresses Android paramétrées
         run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-ghost-direct-cache.mjs
 
