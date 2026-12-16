@@ -1,6 +1,6 @@
 import {createGuidedPause,publicSummary} from './pause.mjs';
-const plan={source:'simulation-fixture',historicalPauseVerified:true,safeZoneReviewed:true,id:'demo',alongM:1000,durationMs:12000};
-const obs=(t,along=1000,patch={})=>({mode:'simulation',monoMs:t*1000,alongM:along,speedKmh:0,stationaryConfirmed:true,routeCertain:true,gpsFresh:true,safeToStop:true,safeToRemain:true,safeToResume:true,...patch});
+const plan={source:'simulation-fixture',historicalPauseVerified:true,historicalStopCause:'voluntary-rest',historicalCauseVerified:true,safeZoneReviewed:true,id:'demo',alongM:1000,durationMs:12000};
+const obs=(t,along=1000,patch={})=>({mode:'simulation',monoMs:t*1000,alongM:along,speedKmh:0,stationaryConfirmed:true,stopCause:'voluntary-rest',routeCertain:true,gpsFresh:true,safeToStop:true,safeToRemain:true,safeToResume:true,...patch});
 const make=()=>createGuidedPause({mode:'simulation',plan});
 function hold(){const r=make();r.observe(obs(0,800,{speedKmh:20,stationaryConfirmed:false}));for(let i=1;i<=4;i++)r.observe(obs(i));return r}
 function ready(){const r=hold();for(let i=5;i<=13;i++)r.observe(obs(i));return r}
@@ -21,5 +21,10 @@ export function runTests(){
  test('plan sans lieu sûr ou preuve historique refusé',()=>reject(()=>createGuidedPause({mode:'simulation',plan:{...plan,safeZoneReviewed:false}}))&&reject(()=>createGuidedPause({mode:'simulation',plan:{...plan,historicalPauseVerified:false}})));
  test('mode réel et audio non autorisés',()=>reject(()=>createGuidedPause({mode:'live',plan}))&&!publicSummary(hold().status()).realAudioEnabled&&!publicSummary(hold().status()).privateValuesExported);
  test('pause trop courte refusée',()=>reject(()=>createGuidedPause({mode:'simulation',plan:{...plan,durationMs:1000}})));
+ test('feu rouge historique jamais reproduit comme pause',()=>reject(()=>createGuidedPause({mode:'simulation',plan:{...plan,historicalStopCause:'traffic'}})));
+ test('origine historique inconnue refusée',()=>reject(()=>createGuidedPause({mode:'simulation',plan:{...plan,historicalCauseVerified:false}}))&&reject(()=>createGuidedPause({mode:'simulation',plan:{...plan,historicalStopCause:'unknown'}})));
+ test('feu rouge pendant approche : aucun décompte ni consigne de reprise',()=>{const r=make();r.observe(obs(0,800,{speedKmh:20,stationaryConfirmed:false}));const v=r.observe(obs(1,1000,{stopCause:'traffic',safeToStop:false}));return v.event==='traffic-stop-neutral'&&v.remainingMs===null&&!v.pauseMatched});
+ test('cause inconnue ne valide pas une pause',()=>{const r=make();r.observe(obs(0,800));return r.observe(obs(1,1000,{stopCause:'unknown'})).reason==='stop-cause-unverified'});
+ test('conflit entre pause guidée et circulation : comparaison suspendue',()=>hold().observe(obs(5,1000,{stopCause:'traffic'})).reason==='traffic-conflicts-with-rest');
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
