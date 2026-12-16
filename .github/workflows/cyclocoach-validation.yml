@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R12N, banc hors connexion
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-gpx-recovery.mjs
+
       - name: Vérifier R12N, réacquisition locale expérimentale
         run: node --input-type=module -e "import {runRecoveryTests} from './banc-r12n-recovery/tests.mjs'; const r=runRecoveryTests(); console.log(JSON.stringify(r)); if(r.total!==9||r.passed!==9) process.exit(1);"
 
