@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R14K, observations longitudinales de récupération
+        run: node --input-type=module -e "import {runTests} from './banc-r14k-recuperation-journal/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==14||r.passed!==14) process.exit(1);"
+
       - name: Vérifier R14J, chaîne binaire complète sur deux environnements
         run: node --input-type=module -e "import {runNativeTests} from './banc-r14j-preuves-environnements/native-tests.mjs'; const r=await runNativeTests(); console.log(JSON.stringify(r)); if(r.total!==5||r.passed!==5) process.exit(1);"
 
