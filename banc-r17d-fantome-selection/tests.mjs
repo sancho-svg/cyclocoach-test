@@ -17,7 +17,7 @@ export async function runTests(){
  await test('métadonnées altérées refusées',async()=>{const cat=structuredClone(catalog);cat.manifest.activities=cat.manifest.activities.slice(0,1);const k=JSON.parse(a.entry.reviewKey);k[3]+=100;cat.manifest.activities[0].reviewKey=JSON.stringify(k);return reject(()=>selectGhost({...args,catalog:cat}))});
  await test('doublon de primaire refusé',()=>reject(()=>selectGhost({...args,catalog:{...catalog,manifest:{...catalog.manifest,activities:[a.entry,a.entry]}}})));
  await test('annulation de la lecture',async()=>{let active=true;return reject(()=>selectGhost({...args,active:()=>active,resolveOriginal:async()=>{active=false;return a.raw}}))});
- await test('diagnostic sans trace ni identité',async()=>{const r=await selectGhost(args),s=JSON.stringify(publicSummary(r));return !s.includes(a.id)&&!s.includes('2026')&&!s.includes('lat')&&!r.activePrescription&&!r.routeFeasibilityVerified});
+ await test('diagnostic sans trace ni identité',async()=>{const r=await selectGhost(args),s=JSON.stringify(publicSummary(r));return !s.includes(a.id)&&!s.includes('2026')&&!['lat','lon','points','trace','activityId','candidate','date','source'].some(k=>s.includes(JSON.stringify(k)+':'))&&!r.activePrescription&&!r.routeFeasibilityVerified});
  await test('mode réel refusé',()=>reject(()=>selectGhost({...args,mode:'live'})));
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }
