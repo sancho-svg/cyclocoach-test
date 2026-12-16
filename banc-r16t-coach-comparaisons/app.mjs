@@ -16,7 +16,7 @@ function render(m){
 }
 $('read').onclick=async()=>{if(busy||!offline())return;const token=++epoch,day=localDay(Date.now());busy=true;report=null;clearPairs();$('dashboard').hidden=true;$('phase').textContent='Lecture des données locales…';refresh();
  const active=()=>busy&&token===epoch&&offline()&&localDay(Date.now())===day;
- try{const m=await inspectDashboard({explicit:true,active,progress:(i,n)=>{if(active())$('phase').textContent='FIT vérifiés : '+i+' / '+n}});if(!active())return;render(m);report={...diagnostic(m),networkAtEnd:false};$('phase').textContent='Contexte local lu. Aucun enregistrement modifié.'}
+ try{const m=await inspectDashboard({explicit:true,active,progress:(i,n)=>{if(active())$('phase').textContent='FIT vérifiés : '+i+' / '+n}});if(!active())return;render(m);report={...diagnostic(m),schema:'R16T-P1-diagnostic-v1',networkAtEnd:false};$('phase').textContent='Contexte local lu. Aucun enregistrement modifié.'}
  catch(e){if(token!==epoch)return;report={schema:'R16T-P1-diagnostic-v1',status:'read-refused',localHistoryRead:false,activePrescription:false,privateValuesExported:false};$('phase').textContent='Lecture non aboutie : '+String(e.message).slice(0,160)}
  finally{if(token===epoch){busy=false;refresh()}}
 };
