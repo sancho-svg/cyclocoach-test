@@ -32,7 +32,7 @@ export async function runTests(){
  await test('trace continue liée au FIT et règlement rejouable',async()=>{const r=await run(attach(await make()));return r.trace.qualifiedInFixture&&r.status==='fixture-settled'&&replayLifecycle(r.next).attempts[0].ftpWatts===190});
  await test('référence route liée à trace sans watts',async()=>{const r=await run(attach(await makeRoad()));return r.status==='fixture-settled'&&replayLifecycle(r.next).attempts[0].ftpWatts===null});
  await test('drapeau de phases seul ne remplace pas journal',async()=>{const a=await make(),r=await run(a);return r.status==='review-required'&&r.next===null});
- await test('drapeau de phases dérivé de trace en simulation',async()=>{const a=attach(await make());a.outcome.phaseHistoryVerified=false;return (await run(a)).status==='fixture-settled'});
+ await test('drapeau de phases dérivé de trace en simulation',async()=>{const a=attach(await make());delete a.outcome.phaseHistoryVerified;const r=await run(a);a.outcome.phaseHistoryVerified=false;const contradicted=await run(a);return r.status==='fixture-settled'&&replayLifecycle(contradicted.next).attempts[0].state==='non-evaluable'});
  await test('trou de chronométrage refusé',async()=>{const a=attach(await make());a.trace.frames.splice(100,5);return (await run(a)).trace.reason==='trace-gap'});
  await test('saut horloge civile refusé',async()=>{const a=attach(await make());a.trace.frames[100].wall+=10000;return (await run(a)).trace.reason==='clock-divergent'});
  await test('phase erronée refusée',async()=>{const a=attach(await make());a.trace.frames[3000].phase='warmup';return (await run(a)).trace.reason==='phase-mismatch'});
