@@ -1,1 +1,3 @@
 R14E — synthèse expérimentale des vrais moteurs R14C et R14D, avec priorité conservée des signaux de santé et de fatigue déclarée. Signaux contradictoires explicites ; observations favorables ne valent ni diagnostic ni autorisation sportive. 12 tests sur données fictives. Les comparaisons de performance doivent encore être qualifiées à partir des FIT réels et des conditions d'effort. Aucune note de forme ou de récupération, aucune prescription, aucun changement de zones FC. Référentiel V3.5 inchangé ; actualiser le maître au prochain jalon cohérent.
+
+Correctif d'intégration : suppression de l'export ESM dupliqué de feel dans les données fictives. L'exécution isolée avait masqué cette erreur de syntaxe ; nouvelle validation Node ESM requise.

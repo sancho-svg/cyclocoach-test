@@ -20,8 +20,8 @@ export function runTests(){
  test('doublon refusé',()=>run({messages:edit(a=>a.splice(1000,0,a[1000]))}).reason==='time-ambiguous');
  test('puissance manquante ou zéro non remplacée',()=>[undefined,0].every(v=>run({messages:edit(a=>a[1000].fields[7]=v)}).reason==='sensor-invalid'));
  test('variation de puissance refuse séquence non stable',()=>run({messages:edit(a=>a.slice(900,1020).forEach(m=>m.fields[7]=180))}).reason==='workload-unstable');
- test('aucun intervalle choisi automatiquement au meilleur résultat',()=>reject(()=>run({startOffsetS:undefined}))||run({startOffsetS:0}).record===null);
- test('vraie liaison à R14D sur huit FIT fictifs décodés',()=>{const records=[1,5,9,13,22,26,30,34].map((age,i)=>run({messages:messages(age,i<4?130:138),meta:{...meta,activityId:'r'+age}}).record);return reviewPerformance({mode:'simulation',reference:indoor,records,now}).comparison.direction==='lower-heart-rate'});
+ test('aucun intervalle choisi automatiquement au meilleur résultat',()=>reject(()=>run({startOffsetS:undefined}))&&reject(()=>run({startOffsetS:0})));
+ test('vraie liaison à R14D sur huit jeux de messages FIT fictifs',()=>{const records=[1,5,9,13,22,26,30,34].map((age,i)=>run({messages:messages(age,i<4?130:138),meta:{...meta,activityId:'r'+age}}).record);return reviewPerformance({mode:'simulation',reference:indoor,records,now}).comparison.direction==='lower-heart-rate'});
  test('sources intactes et pas de CRC prétendument recalculé',()=>{const m=messages(),b=JSON.stringify(m),r=run({messages:m});return JSON.stringify(m)===b&&!r.fitIntegrityVerifiedHere&&reject(()=>run({mode:'live'}))});
  return {checks,passed:checks.filter(c=>c.ok).length,total:checks.length};
 }

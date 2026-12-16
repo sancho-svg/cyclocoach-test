@@ -7,4 +7,3 @@
  return {schema:'R10N-local-trends-v1',zone:'Europe/Paris',modelConditional:true,cyclingOnly:true,imputed:false,activePrescription:false,confirmedDays:rows.filter(r=>r.closed).length,rows,periods,comparison35:{direction:dir,differenceLower:lo,differenceUpper:hi}};
  }
 
-export {feel};
