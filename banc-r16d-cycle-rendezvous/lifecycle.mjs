@@ -33,6 +33,14 @@ function apply(s,e){
   s.ledger=r.ledger;s.ftpHistory=r.history;
   s.attempts.push({kind:p.kind,planId:p.planId,activityId:b.activityId,month:p.month,state:r.summary.status,method:p.method,ftpWatts:r.assessment.ftpWatts,reference:r.assessment.reference,reviewDateUpdated:r.summary.reviewDateUpdated});
   s.started=null;
+ }else if(e.action==='abort-attempt'){
+  const p=s.started;
+  ck(p&&e.explicit===true&&e.planId===p.planId&&e.now>=p.startedAt&&['manual-stop','health-warning','browser-interruption','equipment-failure','missing-fit'].includes(e.reasonCode),'invalid-abort');
+  const action=e.reasonCode==='missing-fit'?'invalidate':'interrupt',reason=e.reasonCode==='health-warning'?'unwell':action==='invalidate'?'invalid-test':'unsafe';
+  s.ledger=recordOutcome(ledger,{expectedRevision:ledger.revision,month:p.month,date:p.date,action,reason});
+  const row=s.ledger.months.find(r=>r.month===p.month);
+  s.attempts.push({kind:p.kind,planId:p.planId,activityId:null,month:p.month,state:row.state,method:p.method,ftpWatts:null,reference:null,reviewDateUpdated:false,reasonCode:e.reasonCode,fitAttached:false});
+  s.started=null;
  }else if(e.action==='settle-guided'){
   const p=s.started,b=e.evidence;
   ck(p?.kind==='guided'&&b?.source==='simulation-fixture'&&b.planId===p.planId&&token(b.activityId)&&!s.attempts.some(r=>r.activityId===b.activityId)&&instant(b.endedAt)&&b.endedAt>p.startedAt&&b.endedAt<=e.now,'guided-evidence-divergent');
