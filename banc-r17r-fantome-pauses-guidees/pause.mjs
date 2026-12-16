@@ -4,7 +4,7 @@
 const ck=(x,m)=>{if(!x)throw Error(m)},finite=Number.isFinite,range=(x,a,b)=>finite(x)&&x>=a&&x<=b;
 export const policy=Object.freeze({warningDistanceM:200,zoneToleranceM:15,stationaryConfirmationMs:3000,maxObservationGapMs:2000,stationaryMaxKmh:0.5,maxPauseMs:1800000});
 export function createGuidedPause({mode,plan}={}){
- ck(mode==='simulation'&&plan?.source==='simulation-fixture'&&plan.historicalPauseVerified===true&&plan.safeZoneReviewed===true&&typeof plan.id==='string'&&plan.id.length>0&&range(plan.alongM,20,400000)&&Number.isSafeInteger(plan.durationMs)&&range(plan.durationMs,policy.stationaryConfirmationMs+policy.maxObservationGapMs,policy.maxPauseMs),'qualified-fixture-required');
+ ck(mode==='simulation'&&plan?.source==='simulation-fixture'&&plan.historicalPauseVerified===true&&plan.historicalStopCause==='voluntary-rest'&&plan.historicalCauseVerified===true&&plan.safeZoneReviewed===true&&typeof plan.id==='string'&&plan.id.length>0&&range(plan.alongM,20,400000)&&Number.isSafeInteger(plan.durationMs)&&range(plan.durationMs,policy.stationaryConfirmationMs+policy.maxObservationGapMs,policy.maxPauseMs),'qualified-fixture-required');
  const p=Object.freeze({...plan});let state='approach',last=null,stillSince=null,started=null,readyAt=null,reason=null,comparable=false;
  const view=(event=null)=>({schema:'R17R-guided-pause-v1',state,event,reason,remainingMs:state==='holding'?Math.max(0,p.durationMs-(last-started)):null,pauseDurationMs:p.durationMs,comparisonSuspended:state!=='completed'&&state!=='approach',pauseMatched:comparable,simulation:true,realAudioEnabled:false,activePrescription:false});
  const suspend=r=>{state='suspended';reason=r;comparable=false;return view('comparison-suspended')};
@@ -16,6 +16,11 @@ export function createGuidedPause({mode,plan}={}){
   if(s.routeCertain!==true||s.gpsFresh!==true||!range(s.alongM,0,400000)||!range(s.speedKmh,0,126)||typeof s.stationaryConfirmed!=='boolean')return suspend('position-or-motion-unqualified');
   const remaining=p.alongM-s.alongM,inZone=Math.abs(remaining)<=policy.zoneToleranceM;
   const still=s.stationaryConfirmed===true&&s.speedKmh<=policy.stationaryMaxKmh;
+  // Traffic stops never satisfy a scheduled rest or trigger a restart instruction.
+  if(still&&s.stopCause==='traffic'){
+   if(state==='holding'||state==='ready-to-resume')return suspend('traffic-conflicts-with-rest');
+   stillSince=null;if(state==='confirming-stop')state='warning';return view('traffic-stop-neutral');
+  }
   if(state==='approach'){
    if(remaining>policy.warningDistanceM)return view();
    if(remaining < -policy.zoneToleranceM)return suspend('pause-point-passed');
@@ -27,6 +32,7 @@ export function createGuidedPause({mode,plan}={}){
    // No order to stop in traffic; the designated zone must remain actually usable.
    if(s.safeToStop!==true)return suspend('stop-unsafe-or-unverified');
    if(!still){stillSince=null;state='warning';return view()}
+   if(s.stopCause!=='voluntary-rest')return suspend('stop-cause-unverified');
    if(s.safeToRemain!==true)return suspend('remaining-unsafe-or-unverified');
    if(stillSince===null){stillSince=last;state='confirming-stop';return view()}
    if(last-stillSince<policy.stationaryConfirmationMs)return view();
@@ -36,6 +42,7 @@ export function createGuidedPause({mode,plan}={}){
   }
   if(state==='holding'){
    if(!inZone||!still)return suspend('pause-interrupted');
+   if(s.stopCause!=='voluntary-rest')return suspend('stop-cause-unverified');
    if(s.safeToRemain!==true)return suspend('remaining-unsafe-or-unverified');
    if(last-started>=p.durationMs){state='ready-to-resume';readyAt=last;return view('pause-finished-resume-when-safe')}
    return view();
