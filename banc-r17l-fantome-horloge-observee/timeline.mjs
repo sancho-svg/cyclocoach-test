@@ -37,17 +37,39 @@ export async function prepareObservedGhost({raw,expectedHash,active=()=>true}={}
  if(!Number.isSafeInteger(s[8])||s[8]<=0||s[8]>elapsedMs)return refusal('declared-timer-unqualified');
  const gate=chooseWindows(m),strict=gate.strict===true;
  ck(active(),'interrupted');
- return {schema:'R17A-ghost-preflight-v1',reason:gaps.length?'timeline-gaps':'elapsed-replay-candidate',trace:{schema:'R17L-observed-trace-v1',activityId:expectedHash,elapsedS:last-first,declaredElapsedMs:elapsedMs,startOffsetMs,endOffsetMs,boundaryExact,lengthM:along,points,gaps,clock:'observed-gps-elapsed',timerStrict:strict,timerS:strict?s[8]/1000:null,pauseS:strict?elapsed-s[8]/1000:null},activePrescription:false,routeFeasibilityVerified:false,primaryProvenanceVerified:false,observedReplayCandidate:gaps.length===0,fullSessionReplayProven:false,originalModified:false};
+ return {schema:'R17L-ghost-preflight-v1',reason:gaps.length?'timeline-gaps':'elapsed-replay-candidate',trace:{schema:'R17L-observed-trace-v1',activityId:expectedHash,elapsedS:last-first,declaredElapsedMs:elapsedMs,startOffsetMs,endOffsetMs,boundaryExact,lengthM:along,points,gaps,clock:'observed-gps-elapsed',timerStrict:strict,timerS:strict?s[8]/1000:null,pauseS:strict?elapsed-s[8]/1000:null},activePrescription:false,routeFeasibilityVerified:false,primaryProvenanceVerified:false,observedReplayCandidate:gaps.length===0,fullSessionReplayProven:false,originalModified:false};
 }
 
-import {assessPauses} from '../banc-r17j-fantome-sans-pause/pauses.mjs';
-// Adapter is for pause analysis ONLY; the session-relative representation must never enter a replay engine.
+const pausePolicy=Object.freeze({stationaryMinS:10,stationaryMaxKmh:1.8,maxObservationGapS:2,maxFallbackPauseS:30,maxFallbackFraction:.02});
 export function assessObservedPauses(messages,trace,{active=()=>true}={}){
- ck(trace?.schema==='R17L-observed-trace-v1'&&trace.gaps.length===0,'observed-trace-required');
- const adapter={schema:'R17A-ordered-trace-v1',gaps:[],elapsedS:trace.declaredElapsedMs/1000,timerStrict:trace.timerStrict,pauseS:trace.pauseS,points:trace.points.map(p=>({elapsedS:p.elapsedS+trace.startOffsetMs/1000}))};
- const evidence=assessPauses(messages,adapter,{active});
- let tier=evidence.tier,reason=evidence.reason;
+ ck(trace?.schema==='R17L-observed-trace-v1'&&trace.gaps?.length===0&&active(),'qualified-trace-required');
+ const rows=records(messages),s=messages.find(x=>x.global===18)?.fields;
+ ck(s&&rows.length===trace.points.length&&s[7]===trace.declaredElapsedMs,'trace-divergent');
+ const elapsed=trace.declaredElapsedMs/1000;
+ const declared=Number.isSafeInteger(s[8])&&s[8]>0&&s[8]<=s[7]?(s[7]-s[8])/1000:null;
+ const timerPause=trace.timerStrict===true&&finite(trace.pauseS)&&trace.pauseS>=0?trace.pauseS:null;
+ let uncertain=0,stopped=0,run=0,longest=0;
+ function flush(){if(run>=pausePolicy.stationaryMinS){stopped+=run;longest=Math.max(longest,run)}run=0}
+ for(let i=1;i<rows.length;i++){
+  if(i%1024===0)ck(active(),'interrupted');
+  const a=rows[i-1],b=rows[i],dt=b.time-a.time;
+  ck(dt>0&&a.time-rows[0].time===trace.points[i-1].elapsedS&&b.time-rows[0].time===trace.points[i].elapsedS,'time-divergent');
+  const validSpeed=[a.speed,b.speed].every(v=>finite(v)&&v>=0&&v<=126);
+  if(dt>pausePolicy.maxObservationGapS||!validSpeed){uncertain+=dt;flush();continue}
+  const low=Math.max(a.speed,b.speed)<=pausePolicy.stationaryMaxKmh&&distance(a,b)/dt*3.6<=pausePolicy.stationaryMaxKmh;
+  // Conflicting evidence does not establish movement or stationary status.
+  if((Math.max(a.speed,b.speed)<=pausePolicy.stationaryMaxKmh)!==(distance(a,b)/dt*3.6<=pausePolicy.stationaryMaxKmh)){uncertain+=dt;flush();continue}
+  if(low)run+=dt;else flush();
+ }
+ flush();ck(active(),'interrupted');
+ // Summing is a conservative upper bound (the two channels may overlap).
+ const upper=(timerPause??0)+stopped,limit=Math.min(pausePolicy.maxFallbackPauseS,elapsed*pausePolicy.maxFallbackFraction);
+ let tier=null,reason='unquantified-pause';
+ if(timerPause===0&&stopped===0&&uncertain===0){tier=1;reason='no-pause-observed-qualified-clock'}
+ else if(timerPause===null&&declared===0&&stopped===0&&uncertain===0){tier=2;reason='no-pause-observed-clock-unverified'}
+ else if(timerPause!==null&&uncertain===0&&upper>0&&upper<=limit){tier=3;reason='limited-quantified-pause'}
+ else if(timerPause!==null&&upper>limit)reason='pause-too-large';
  if(!trace.boundaryExact&&tier===1){tier=2;reason='no-pause-observed-bounded-endpoints'}
  if(!trace.boundaryExact&&tier===3){tier=null;reason='pause-and-boundary-uncertainty'}
- return {...evidence,tier,reason,boundaryExact:trace.boundaryExact,fullSessionReplayProven:false};
+ return {schema:'R17L-pause-evidence-v1',boundaryExact:trace.boundaryExact,fullSessionReplayProven:false,tier,reason,timerPauseS:timerPause,declaredPauseS:declared,stationaryObservedS:stopped,longestStationaryS:longest,uncertainS:uncertain,pauseCause:'unknown',physicalAbsenceProven:false,thresholdsExperimental:true,activePrescription:false};
 }
