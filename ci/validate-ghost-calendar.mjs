@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {emptyLedger,recordOutcome} from '../banc-r14a-rendez-vous/appointments.mjs';
+import {emptyGhostLedger,previewGhostAppointments,transitionGhost} from '../banc-r18u-fantome-calendrier/calendar.mjs';
+const date='2026-10-01',context={schema:'R10R-training-context-v1',activePrescription:false,caution:'no-reported-alert'};
+const ref={referenceKey:'fixture-complete',date:'2026-06-01',simulationFixture:true,referenceApproved:false,originalIntegrity:true,exactWholeTrace:true,elapsedQualified:true,routeFeasible:true,trainingAppropriate:true,weatherReviewed:true,safetyReviewed:true,offlinePrepared:true,coachReviewed:true,pauseClass:'no-long-pause',preference:2};
+const m=()=>emptyLedger({historyVerified:true,lastAssessment:{date:'2026-07-01',kind:'reference-no-power'}});
+const g=()=>emptyGhostLedger({historyVerified:true});
+function preview({today=date,monthlyLedger=m(),ghostLedger=g(),references=[ref],dates=[today],...rest}={}){
+ const planning={schema:'R11Q-planning-preview-v1',asOf:today,activePrescription:false,plannedSlots:dates.length,rows:dates.map(d=>({date:d,slot:'candidate',status:'available',editable:true,requiresDayReview:true,minutes:90}))};
+ return previewGhostAppointments({mode:'simulation',ghostLedger,monthlyLedger,planning,context,today,expectedGhostRevision:ghostLedger.revision,expectedMonthlyRevision:monthlyLedger.revision,references,...rest});
+}
+function transition(a,action,rest={}){return transitionGhost({mode:'simulation',ghostLedger:a.ghostLedger,monthlyLedger:a.monthlyLedger,expectedGhostRevision:a.ghostLedger.revision,expectedMonthlyRevision:a.monthlyLedger.revision,date,referenceKey:'fixture-complete',action,...rest})}
+let n=0;const test=f=>{f();n++};
+test(()=>{const a=preview();assert.equal(a.summary.appointment,'ghost-review');assert.equal(a.summary.additionalSlots,0);assert.equal(a.rows[0].minutes,90);assert.equal(a.rows[0].appointment.replacesOrdinarySlot,true);assert.equal(a.monthlyLedger.months[0].kind,'guided');assert.equal(a.summary.referenceApproved,false)});
+test(()=>{const a=preview({references:[]});assert.equal(a.summary.reason,'no-reference');assert.equal(a.summary.appointment,'guided');assert.equal(a.ghostLedger.months[0].state,'deferred')});
+test(()=>{for(const k of ['exactWholeTrace','elapsedQualified','originalIntegrity','routeFeasible','weatherReviewed','safetyReviewed','trainingAppropriate','offlinePrepared','coachReviewed']){const a=preview({references:[{...ref,[k]:false}]});assert.equal(a.summary.reason,'no-reference',k)}});
+test(()=>assert.equal(preview({references:[{...ref,simulationFixture:false}]}).summary.reason,'no-reference'));
+test(()=>{const a=preview({references:[{...ref,referenceKey:'pause-fixture',pauseClass:'qualified-long-pause',preference:0},ref]});assert.equal(a.rows[0].appointment.referenceKey,ref.referenceKey)});
+test(()=>{const a=preview({references:[{...ref,pauseClass:'qualified-long-pause'}]});assert.equal(a.summary.appointment,'ghost-review')});
+test(()=>assert.equal(preview({references:[{...ref,pauseClass:'unknown'}]}).summary.reason,'no-reference'));
+test(()=>assert.equal(preview({today:'2026-09-30'}).summary.reason,'not-due'));
+test(()=>assert.equal(preview({today:'2027-01-01',assessmentReady:true}).summary.appointment,'ftp-review'));
+test(()=>assert.equal(preview({today:'2027-01-01',assessmentReady:true}).summary.reason,'ftp-priority'));
+test(()=>assert.equal(preview({today:'2027-01-01',assessmentReady:false}).summary.appointment,'ghost-review'));
+test(()=>assert.equal(preview({context:{...context,caution:'defer-intensity-review'}}).summary.reason,'readiness-review'));
+test(()=>assert.equal(preview({dates:[]}).summary.reason,'no-slot'));
+test(()=>assert.equal(preview({ghostLedger:emptyGhostLedger()}).summary.reason,'history-unknown'));
+test(()=>{const a=preview(),b=preview({monthlyLedger:a.monthlyLedger,ghostLedger:a.ghostLedger});assert.deepEqual(a.ghostLedger,b.ghostLedger);assert.deepEqual(a.monthlyLedger,b.monthlyLedger)});
+test(()=>{const a=preview();const b=preview({today:'2026-10-02',monthlyLedger:a.monthlyLedger,ghostLedger:a.ghostLedger});assert.equal(b.ghostLedger.months[0].date,'2026-10-02')});
+test(()=>{const a=preview();assert.throws(()=>transition(a,'start'),/day-review-required/);assert.throws(()=>transition(a,'complete',{comparable:true}),/no-comparable-result/)});
+test(()=>{const a=preview(),b=transition(a,'start',{dayReview:true});assert.equal(b.ghostLedger.months[0].state,'started');assert.equal(b.monthlyLedger.months[0].state,'started');assert.throws(()=>transition(b,'complete'),/no-comparable-result/);const c=transition(b,'complete',{comparable:true});assert.equal(c.ghostLedger.lastCompleted,date);assert.equal(c.monthlyLedger.lastAssessment.date,'2026-07-01');assert.equal(c.monthlyLedger.months[0].state,'completed')});
+test(()=>{const a=preview(),b=transition(a,'start',{dayReview:true}),c=transition(b,'interrupt',{reason:'unsafe'});assert.equal(c.ghostLedger.lastCompleted,null);assert.equal(c.monthlyLedger.months[0].state,'interrupted');const d=preview({monthlyLedger:c.monthlyLedger,ghostLedger:c.ghostLedger});assert.equal(d.summary.appointment,null)});
+test(()=>{const a=preview(),b=transition(a,'start',{dayReview:true}),c=transition(b,'invalidate',{reason:'invalid-test'});assert.equal(c.ghostLedger.months[0].state,'non-evaluable');assert.equal(c.monthlyLedger.months[0].state,'non-evaluable')});
+test(()=>{const a=preview(),b=transition(a,'defer',{reason:'user-unavailable'});assert.equal(b.monthlyLedger.months[0].state,'planned');assert.equal(b.ghostLedger.months[0].state,'deferred')});
+test(()=>{const a=preview(),b=transition(a,'start',{dayReview:true}),c=preview({today:'2026-11-01',monthlyLedger:b.monthlyLedger,ghostLedger:b.ghostLedger});assert.equal(c.summary.reason,'unresolved-attempt');assert.equal(c.rows[0].appointment,null);assert.deepEqual(c.monthlyLedger,b.monthlyLedger)});
+test(()=>{const a=preview(),b=transition(a,'start',{dayReview:true});assert.throws(()=>preview({monthlyLedger:a.monthlyLedger,ghostLedger:b.ghostLedger}),/monthly-ghost-ledger-divergent/)});
+test(()=>{const a=preview();assert.throws(()=>transition(a,'start',{expectedGhostRevision:0,dayReview:true}),/stale-revision/)});
+test(()=>{const a=preview(),before=JSON.stringify(a);transition(a,'start',{dayReview:true});assert.equal(JSON.stringify(a),before)});
+test(()=>{const monthlyLedger=emptyLedger({historyVerified:true,lastAssessment:{date:'2026-09-01',kind:'reference-no-power'}}),ghostLedger=emptyGhostLedger({historyVerified:true,lastCompleted:'2026-03-01'});assert.equal(preview({monthlyLedger,ghostLedger}).summary.reason,'spacing-preference');assert.equal(preview({monthlyLedger,ghostLedger,spacingReviewed:true}).summary.appointment,'ghost-review')});
+test(()=>{const a=preview({mode:'simulation'});assert.equal(a.summary.exerciseClearance,false);assert.equal(a.summary.persisted,false);assert.throws(()=>preview({mode:'live'}),/simulation-required/)});
+console.log('R18U : '+n+'/'+n+' contrôles du calendrier semestriel et des deux registres.');
