@@ -40,6 +40,7 @@ function apply(s,e){
   s.ledger=recordOutcome(ledger,{expectedRevision:ledger.revision,month:p.month,date:p.date,action,reason});
   const row=s.ledger.months.find(r=>r.month===p.month);
   s.attempts.push({kind:p.kind,planId:p.planId,activityId:null,month:p.month,state:row.state,method:p.method,ftpWatts:null,reference:null,reviewDateUpdated:false,reasonCode:e.reasonCode,fitAttached:false});
+  if(p.kind==='ftp-review')s.ftpHistory.push({month:p.month,activityId:null,planId:p.planId,method:p.method,state:row.state,result:null,fitAttached:false});
   s.started=null;
  }else if(e.action==='settle-guided'){
   const p=s.started,b=e.evidence;
