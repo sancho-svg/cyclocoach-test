@@ -1,0 +1,1 @@
+Prototype R13C : zoom par boutons et pincement, centré sur l'ancrage GPS, cap et flèche indépendants de l'échelle, carte locale. 16 tests, 12 ressources. Manipulations à l'arrêt; validation tactile Android et fond routier à venir. R13B inchangé.
