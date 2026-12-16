@@ -1,0 +1,1 @@
+R12N : réacquisition locale expérimentale après ambiguïté, cinq observations cohérentes puis trois nouvelles acquisitions. Pas de continuité prouvée, pas de navigation, pas de recalcul. Version indépendante : les moteurs précédents ne sont pas modifiés. Aucun GPX privé publié.
