@@ -30,6 +30,9 @@ jobs:
             "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install-deps chromium
             node --input-type=module -e 'const {chromium}=await import(process.env.RUNNER_TEMP+"/cyclocoach-ci/node_modules/playwright/index.mjs"); const b=await chromium.launch({headless:true}); await b.close();'
           fi
+      - name: Vérifier R14X, préparation du format semestriel
+        run: node --input-type=module -e "import {runTests} from './banc-r14x-protocole-ftp/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==14||r.passed!==14) process.exit(1);"
+
       - name: Vérifier R14W, liaison résultat semestriel et échéance
         run: node --input-type=module -e "import {runTests} from './banc-r14w-resultat-ftp/tests.mjs'; const r=runTests(); console.log(JSON.stringify(r)); if(r.total!==15||r.passed!==15) process.exit(1);"
 
