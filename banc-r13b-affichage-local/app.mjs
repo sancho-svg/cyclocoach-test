@@ -1,0 +1,28 @@
+import {parseGPX,MAX_BYTES} from '../h5d810/h6g3g6c46-gpx.mjs';
+import {lockPortrait} from '../banc-r12v-orientation/orientation.mjs';
+import {createLocalNavigation} from '../banc-r13a-navigation-locale/local-navigation.mjs';
+import {screenScene,paintScene} from './render.mjs';
+import {runRenderTests} from './tests.mjs';
+const $=id=>document.getElementById(id),VERSION='R13B-v1',N=10;
+let ready=false,cache=null,parsed=null,model=null,watch=null,running=false,started=false,epoch=0,lock={locked:false,status:'not-requested'},attempted=false,busy=false,reason='idle',errors=0,interrupted=false;
+const tests=runRenderTests(),portrait=()=>screen.orientation?.type?.startsWith('portrait')??innerHeight>=innerWidth;
+const prepared=()=>portrait()&&(lock.locked||attempted&&$('fallback').checked),offline=()=>!navigator.onLine&&!document.hidden;
+const allowed=()=>ready&&offline()&&prepared()&&!!model;
+function buttons(){const free=ready&&!busy&&!running&&!started&&offline();$('gpx').disabled=!free;$('item').disabled=!free||!parsed;$('lock').disabled=!free;$('fallback').disabled=!free||!attempted||lock.locked;$('start').disabled=!free||!allowed();$('stop').disabled=!running;$('export').disabled=!started||running||busy}
+function draw(){const f=model?.frame({width:300,height:500,pixelsPerMetre:.7})??{status:'no-position',lines:[],arrow:null},s=screenScene(f);paintScene($('map'),s);$('message').textContent=s.message+' — '+reason+(f.omittedGaps?' — '+f.omittedGaps+' lacune(s) non reliée(s)':'')}
+function stop(why='stopped'){if(!running)return;running=false;epoch++;const old=watch;watch=null;reason=why;if(old!==null)try{navigator.geolocation.clearWatch(old)}catch{reason='clear-unconfirmed'}model?.tick(Infinity);draw();buttons()}
+function select(){model=null;try{model=createLocalNavigation(parsed.items[Number($('item').value)]);const s=model.summary();$('traceStatus').textContent=s.traceEdges+' segments affichables, '+s.traceGaps+' lacunes non reliées. '+(s.matchingAvailable?'Suivi passif disponible.':'Suivi passif indisponible.')}catch{$('traceStatus').textContent='Trace non admissible.'}draw();buttons()}
+$('gpx').onchange=async()=>{if($('gpx').disabled)return;const f=$('gpx').files[0];parsed=null;model=null;$('item').replaceChildren();if(!f)return;busy=true;buttons();try{if(f.size<=0||f.size>MAX_BYTES)throw Error();const b=new Uint8Array(await f.arrayBuffer());if(!offline())throw Error();parsed=parseGPX(b);for(let i=0;i<parsed.items.length;i++){const o=document.createElement('option');o.value=i;o.textContent='Trace ou itinéraire '+(i+1);$('item').append(o)}select()}catch{$('traceStatus').textContent='GPX non admissible.'}finally{busy=false;buttons()}};
+$('item').onchange=select;
+$('lock').onclick=async()=>{if($('lock').disabled)return;busy=true;buttons();lock=await lockPortrait(document,screen.orientation);attempted=true;$('lockStatus').textContent=lock.locked?'Portrait accepté.':'Verrouillage non confirmé : utiliser Android.';busy=false;buttons()};
+$('fallback').onchange=buttons;
+$('start').onclick=()=>{if($('start').disabled||!allowed())return;started=true;running=true;reason='waiting';const token=++epoch;buttons();try{const id=navigator.geolocation.watchPosition(p=>{if(!running||token!==epoch)return;if(!allowed()){interrupted=true;stop('conditions-changed');return}model.update(p,Date.now());reason='observation';draw()},e=>{if(!running||token!==epoch)return;errors++;model.tick(Infinity);reason='gps-unavailable';draw();if(e?.code===1)stop('permission-denied')},{enableHighAccuracy:true,maximumAge:0,timeout:15000});if(running&&token===epoch)watch=id;else navigator.geolocation.clearWatch(id)}catch{stop('start-failed')}};
+$('stop').onclick=()=>stop();
+function changed(){if(running&&!allowed()){interrupted=true;stop('conditions-changed')}buttons()}
+window.addEventListener('online',changed);window.addEventListener('offline',changed);document.addEventListener('visibilitychange',changed);screen.orientation?.addEventListener('change',changed);
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&lock.locked){lock={locked:false,status:'fullscreen-exited'};changed()}});
+window.addEventListener('pagehide',()=>{if(running){interrupted=true;stop('pagehide')}});
+setInterval(()=>{if(running){if(!allowed()){interrupted=true;stop('conditions-changed');return}model.tick(Date.now());draw()}},1000);
+$('export').onclick=()=>{if($('export').disabled)return;const d={version:VERSION,tests,cache,lock,reason,errors,interrupted,summary:model?.summary(),networkAtExport:navigator.onLine,gpsTerrainValidated:false,routeGuidanceActive:false,coordinatesExported:false};const u=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='diagnostic-R13B.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+$('status').textContent=tests.passed+'/'+tests.total+' contrôles d’affichage réussis.';
+try{await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});await navigator.serviceWorker.ready;const c=navigator.serviceWorker.controller;if(!c||c.scriptURL!==new URL('./sw.js',location.href).href){$('cache').textContent='Recharger en ligne pour activer le cache.'}else{cache=await new Promise((ok,no)=>{const ch=new MessageChannel(),timer=setTimeout(()=>no(Error('timeout')),20000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();ok(e.data)};c.postMessage('audit-r13b',[ch.port2])});$('cache').textContent=cache.passed+'/'+N+' ressources vérifiées.';ready=cache.ok&&cache.version===VERSION&&cache.passed===N&&cache.total===N&&tests.passed===8&&tests.total===8}}catch{$('cache').textContent='Cache non confirmé.'}buttons();
