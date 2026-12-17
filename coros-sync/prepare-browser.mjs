@@ -14,7 +14,7 @@ try{
  await ctx.route('**/*',async r=>{
   const req=r.request(),url=req.url();
   const file=url.split('?')[0].slice(home.length);
-  if(url.startsWith(home)&&['preparer.html','preparer.mjs','prepare.mjs','retour.html','retour.mjs'].includes(file))
+  if(url.startsWith(home)&&['preparer.html','preparer.mjs','prepare.mjs','retour.html','retour.mjs','reprise.html','reprise.mjs','reprise-ui.mjs'].includes(file))
    return r.fulfill({contentType:file.endsWith('html')?'text/html':'text/javascript',body:await readFile(new URL('./'+file,import.meta.url))});
   const headers={'access-control-allow-origin':'https://sancho-svg.github.io','access-control-allow-methods':'GET, POST','access-control-allow-headers':'Content-Type'};
   const reply=(obj,status=200)=>r.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(obj)});
@@ -33,6 +33,7 @@ try{
    attempts++;
    assert.deepEqual(req.postDataJSON(),application);
    if(mode==='drop')return r.abort();
+   if(mode==='short')return reply({client_id:'test-fixture',registration_access_token:'not-for-clipboard'},201);
    return reply({...application,client_id:'public-fixture',registration_access_token:'never-copy'},201);
   }
   errors.push('unexpected');return r.abort();
@@ -54,4 +55,19 @@ try{
  await page.reload();await start();await expect('A-VERIFIER');assert.equal(attempts,2);
  await page.goto(home+'retour.html?code=test#test');assert.equal(page.url(),home+'retour.html');
  assert.deepEqual(errors,[]);console.log('RESULT-UI R21D consent, public ID, duplicate and ambiguous response, callback OK');
+ mode='short';
+ await page.goto(home+'reprise.html');assert.equal(attempts,2);
+ const retry=page.getByRole('button',{name:'Autoriser une nouvelle demande'});
+ await retry.waitFor();assert.equal(await page.locator('button:enabled').count(),1);
+ await retry.click();
+ const result='R21D2 · EU · INCOMPLET · 201 · 11-----';
+ await page.getByText(result,{exact:true}).waitFor();assert.equal(attempts,3);
+ await page.getByRole('button',{name:'Copier le résultat'}).click();await page.getByText('Résultat copié').waitFor();
+ assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),result);
+ assert.ok(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes('not-for-clipboard'));
+ await page.reload();await page.getByText(result,{exact:true}).waitFor();assert.equal(attempts,3);
+ await page.evaluate(()=>localStorage.clear());await page.reload();
+ await page.getByText('R21D2 · EU · CONTEXTE',{exact:true}).waitFor();
+ assert.equal(attempts,3);assert.deepEqual(errors,[]);
+ console.log('RESULT-UI R21D2 opt-in, partial receipt, safe clipboard, reload, missing context OK');
 }finally{await browser.close()}
