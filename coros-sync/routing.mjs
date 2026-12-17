@@ -1,9 +1,9 @@
-// Display public COROS OAuth origins and static paths only, never queries or fragments.
+// Display only the origin and public OAuth routes. Do not follow returned links.
 export function corosRoute(value){
  try{
   const u=new URL(value);
   if(u.protocol!=='https:'||u.port||u.username||u.password||u.search||u.hash||
-     !/^([a-z0-9-]+\.)*coros\.com$/.test(u.hostname)||!/^[a-zA-Z/_.-]{1,90}$/.test(u.pathname))return null;
+     !/^([a-z0-9-]+\.)*coros\.com$/.test(u.hostname)||!/^[a-zA-Z0-9/_.-]{1,90}$/.test(u.pathname))return null;
   return u.origin+u.pathname;
  }catch{return null}
 }

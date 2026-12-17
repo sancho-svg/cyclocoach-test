@@ -1,3 +1,4 @@
+import {regional} from './regional.mjs';
 import {origin,resource,docs,readPublic,decision} from './discovery.mjs';
 const web='https://sancho-svg.github.io';
 const results=[];
@@ -17,3 +18,4 @@ try{
   type:has('headers','content-type')||has('headers','*'),version:has('headers','mcp-protocol-version')||has('headers','*')}));
 }catch{console.log('MCP-PREFLIGHT unavailable')}
 for(const item of results)if(item.routing)console.log('CHECK-ROUTING',JSON.stringify(item.routing));
+console.log('RESULT-REGION',regional(results).code);

@@ -28,3 +28,40 @@ try{
  }
  console.log('CHROME-RESULT',JSON.stringify(decision(results)));
 }finally{await browser.close()}
+
+// Exercise only the UI on a local HTTP server with synthetic responses.
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+const local=createServer(async(req,res)=>{
+ if(!['/index.html','/app.mjs','/regional.mjs','/discovery.mjs','/routing.mjs'].includes(req.url)){res.writeHead(404);res.end();return}
+ res.writeHead(200,{'Content-Type':req.url.endsWith('html')?'text/html':'text/javascript'});
+ res.end(await readFile(new URL('.'+req.url,import.meta.url)));
+});
+await new Promise(r=>local.listen(0,'127.0.0.1',r));
+const second=await chromium.launch({headless:true});
+try{
+ const ctx=await second.newContext({viewport:{width:320,height:650},permissions:['clipboard-read','clipboard-write']});
+ const p=await ctx.newPage(),error=[];p.setDefaultTimeout(5000);
+ let count=0;p.on('pageerror',()=>error.push('page'));
+ await p.route('https://mcp.coros.com/**',async route=>{
+  const r=route.request();
+  if(!docs.some(s=>origin+s===r.url())||r.method()!=='GET'||r.headers()['authorization']||r.headers()['cookie'])error.push('request');
+  count++;
+  await route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(r.url().endsWith('authorization-server')?{
+   issuer:origin,authorization_endpoint:origin+'/authorize',token_endpoint:origin+'/token',registration_endpoint:origin+'/register',
+   token_endpoint_auth_methods_supported:['none'],code_challenge_methods_supported:['S256'],response_types_supported:['code']
+  }:{resource:origin+'/mcp',authorization_servers:[origin]})});
+ });
+ await p.goto('http://127.0.0.1:'+local.address().port+'/index.html');
+ if(count||await p.locator('button:enabled').count()!==1)throw Error('consent');
+ await p.getByRole('button',{name:'Vérifier la connexion COROS'}).click();
+ await p.getByText('Informations publiques compatibles').waitFor();
+ await p.getByRole('button',{name:'Copier le code'}).click();await p.getByText('Code copié').waitFor();
+ if(count!==3||error.length||await p.evaluate(()=>navigator.clipboard.readText())!=='R21C · GLOBAL · 200.200.200 · 1111111')throw Error('read');
+ for(const [width,height] of [[320,650],[360,740],[800,380]]){
+  await p.setViewportSize({width,height});if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('width');
+ }
+ await ctx.unrouteAll({behavior:'wait'});await ctx.route('https://mcp.coros.com/**',route=>route.abort());
+ await p.reload();await p.locator('button').click();await p.getByText('Lecture incomplète').waitFor();
+ console.log('RESULT-UI consent, copy, offline, viewport OK');
+}finally{await second.close();local.close()}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://mcp.coros.com; base-uri 'none'; form-action 'none'">
+<title>CycloCoach AI · Vérification COROS</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:1rem/1.5 system-ui,sans-serif;background:#f1f5f4;color:#142e38}
+main{width:min(100%,36rem);margin:auto;padding:clamp(15px,5vw,28px)}
+header{display:flex;align-items:center;justify-content:space-between;font-weight:800;color:#09644f}
+small{font-size:.87rem;font-weight:600;color:#49616b}
+h1{font-size:clamp(1.7rem,7vw,2.1rem);letter-spacing:-.03em;line-height:1.13;margin:1.2rem 0 .7rem}
+p{margin:.5rem 0 1rem}
+article{margin:1rem 0;padding:1rem;border-radius:1rem;background:white;border:1px solid #d5e1df}
+h2{font-size:1.15rem;line-height:1.3;margin:0}
+button{color:white;background:#09634f;border:0;border-radius:.9rem;font:inherit;font-weight:750;width:100%;padding:1rem;cursor:pointer}
+button:focus-visible{outline:3px solid #ca7506;outline-offset:3px}
+button:disabled{background:#e2e8e7;color:#49616b}
+output{display:block;color:#094e40;background:#e4f6ed;border-radius:.6rem;padding:.7rem;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;user-select:all;line-height:1.7}
+output:empty{display:none}
+footer{font-size:.92rem;color:#40606b}
+</style></head>
+<body><main><header>CycloCoach AI <small>R21C · À l’arrêt</small></header>
+<h1>Vérification COROS</h1>
+<p>Garde Internet activé. Tu peux laisser le Dura éteint.</p>
+<article aria-live="polite">
+<h2 id="heading">Avant de commencer</h2>
+<p id="guide">Si le bouton reste grisé, recharge la page avec Internet.</p>
+<output id="code"></output>
+</article>
+<button id="go" type="button" disabled>Préparation…</button>
+<p id="after" role="status"></p>
+<footer>Le test demande trois documents publics à COROS. Le service reçoit ton adresse IP comme lors d’une visite sur un site. Aucune connexion au compte, aucun cookie envoyé à COROS par le test, aucune activité consultée. Le résultat reste sur cette page.</footer>
+<script type="module" src="./app.mjs"></script>
+</main></body></html>
