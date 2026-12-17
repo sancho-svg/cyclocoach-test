@@ -36,6 +36,12 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier R21A, calories et dédoublonnage des FIT
+        run: node --test banc-r21a-bilan-coros/tests.mjs
+
+      - name: Vérifier R21A, lecture hors ligne sur écran mobile dans Chromium
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node banc-r21a-bilan-coros/browser-ci.mjs
+
       - name: Vérifier R20H, estimation arrière et transitions
         run: node --test banc-r20h-transitions/tests.mjs
 
