@@ -36,6 +36,15 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier R20A, profil altimétrique indépendant et appariement
+        run: node --test banc-r20a-profil-altimetrique/tests.mjs
+
+      - name: Vérifier R20B, lecture locale de hauteurs candidates et refus
+        run: python3 banc-r20b-altimetrie-locale/tests.py
+
+      - name: Vérifier R20B, liaison locale Python JS du profil terrain
+        run: node --test banc-r20b-altimetrie-locale/bridge-tests.mjs
+
       - name: Vérifier G9, pente indicative non prescriptive
         run: node --test terrain-guide-g9/tests.mjs
 
