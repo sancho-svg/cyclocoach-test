@@ -1,0 +1,21 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self'"><title>CycloCoach AI — Terrain guidé G8</title><link rel="stylesheet" href="style.css"></head><body><main>
+<header><h1>CycloCoach AI · Test G8</h1><p id="cache" role="status">Vérification des ressources…</p><p id="network"></p></header>
+<section id="prepare">
+<p>Sortie habituelle, sur un itinéraire connu. Ce banc observe le GPS, les capteurs, la pente, les arrêts et les repères d'hydratation ; il ne guide pas les directions et ne prescrit aucun effort. Des bips courts signalent les consignes et les repères d’hydratation ; aucun geste en roulant.</p>
+<p>Fermez les autres bancs. Dura éteint. Coupez Wi-Fi et données mobiles, gardez Bluetooth et GPS activés. Fixez le téléphone.</p>
+<label><input id="consent" type="checkbox"> J’autorise le GPS, les capteurs et le maintien écran, ainsi que la conservation locale de la trace GPS privée pour comparaison ultérieure au FIT. Le diagnostic n’exporte aucune coordonnée ni identifiant de capteur.</label>
+<label>Batterie départ (%) <input id="batteryStart" type="number" min="0" max="100" step="1"></label>
+<p id="gate" role="status">Attente de la préparation.</p><label id="recoveryChoice" hidden><input id="recoverMode" type="checkbox"> Récupérer volontairement le diagnostic précédent (facultatif)</label><button id="start" disabled>Démarrer le test guidé</button><button id="reload" disabled>Recharger en ligne pour préparer le test</button>
+</section>
+<section id="guide" aria-live="polite">
+<div id="cue"><p id="phase">PRÊT</p><h2 id="instruction">Préparation à l’arrêt</h2><p id="detail">Attendre les ressources vérifiées.</p><div id="timer">—</div></div><p id="hydration" role="status">Hydratation : repère observé toutes les 10 minutes qualifiées.</p>
+<p id="dura">Dura éteint au départ.</p>
+<div class="metrics"><div>Vitesse GPS<span id="speed">—</span></div><div>Précision GPS<span id="accuracy">—</span></div></div>
+<div class="metrics"><div>Polar H10<span id="heart">—</span></div><div>Wahoo<span id="cadence">—</span></div></div>
+<div class="metrics"><div>Pente expérimentale<span id="grade">—</span><small id="gradeReason">GPS en attente</small></div><div>Cible fictive (observation)<span id="target">—</span><small id="targetReason">Pente non qualifiée</small></div></div>
+<p id="ascent">Observation seule</p>
+<p id="trace">Trace privée : en attente.</p><p>Temps de roulage qualifié : <strong id="rolling">—</strong></p><p id="state">Aucune mesure</p><p id="elapsed">00:00</p><p id="save">Aucune sauvegarde</p>
+<p id="arrival">À l’arrivée et à l’arrêt : terminez le Dura, attendez quelques secondes, puis terminez ici.</p>
+</section><section id="actions"><button id="stop" disabled>Terminer le test à l’arrêt</button><label>Batterie arrivée (%) <input id="batteryEnd" type="number" min="0" max="100" step="1" disabled></label><button id="export" disabled>Exporter le diagnostic JSON</button><button id="restart" disabled>Préparer un nouveau test (garder le précédent)</button><button id="recover" disabled>Récupérer le diagnostic précédent</button><p id="notice"></p></section>
+<p>Consignes à lire d’un coup d’œil uniquement. Ne touchez jamais le téléphone en roulant. Les arrêts sont facultatifs, uniquement hors circulation en lieu sûr. Durée limite 180 min ; pas de durée imposée. En cas d’interruption, poursuivez avec le Dura comme d’habitude.</p>
+</main><script type="module" src="app.mjs"></script></body></html>
