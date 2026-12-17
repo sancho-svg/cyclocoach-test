@@ -1,0 +1,28 @@
+name: CycloCoach · compatibilité COROS
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'coros-sync/**'
+      - '.github/workflows/cyclocoach-coros.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Tester les décisions sans réseau
+        run: node --test coros-sync/*.test.mjs
+      - name: Examiner les déclarations publiques, sans identifiant
+        run: node coros-sync/compat.mjs
+      - name: Installer Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cyclocoach-ci" --no-audit --no-fund --save-exact playwright@1.56.1
+          "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install chromium
+      - name: Vérifier la lisibilité depuis GitHub Pages
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node coros-sync/chrome.mjs

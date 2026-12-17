@@ -1,0 +1,5 @@
+# R21C · Compatibilité de la PWA avec COROS
+
+Contrôle isolé de SYNC-01, en lecture publique, sans connexion à un compte. Le workflow dédié distingue la lecture serveur des métadonnées publiques, une demande OPTIONS de politique navigateur sur le point d’entrée officiel et la lecture réelle des métadonnées dans Chromium depuis une page existante du projet. Les documents utilisés suivent la découverte OAuth de MCP. Le contrôle est volontairement limité à l’origine du service mondial et aux adresses publiques fixes. Aucun appel de données, aucun enregistrement de client et aucune tentative d’ouverture de session.
+
+Le succès du workflow signale l’exécution des contrôles. Lire séparément les résultats DOC, MCP-PREFLIGHT et CHROME-RESULT. Une lecture indisponible ne prouve pas sa cause. Des déclarations complètes n’attestent ni l’autorisation effective, ni le transfert FIT. Une autre autorité ou une autre forme d’enregistrement doit être examinée avant toute poursuite. Les tests ne modifient aucun ancien banc.
