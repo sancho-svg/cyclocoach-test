@@ -19,3 +19,4 @@ try{
 }catch{console.log('MCP-PREFLIGHT unavailable')}
 for(const item of results)if(item.routing)console.log('CHECK-ROUTING',JSON.stringify(item.routing));
 console.log('RESULT-REGION',regional(results).code);
+await import('./eu-public.mjs');
