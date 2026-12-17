@@ -32,7 +32,12 @@ try{
   if(url.startsWith(eu+'/oauth2/authorize?')){
    const p=new URL(url).searchParams;
    if(p.get('scope')!=='mcp.tools'||p.get('redirect_uri')!==home+'retour.html'||p.get('response_mode')!=='fragment'||req.method()!=='GET')errors.push('auth');
-   return r.fulfill({status:302,headers:{location:home+'retour.html#error=access_denied&state='+p.get('state')}});
+   // Playwright routes only the first URL of a HTTP redirect chain.
+   // Serve a synthetic provider page and use a separate browser navigation so
+   // the callback also comes from this checkout, never from a previous deployment.
+   const back=home+'retour.html#error=access_denied&state='+encodeURIComponent(p.get('state'));
+   const body='<html><body><a id="refuse" href="'+back+'">Refuser</a></body></html>';
+   return r.fulfill({status:200,contentType:'text/html',body});
   }
   if(url===eu+'/connect/register'&&req.method()==='POST'){
    attempts++;
@@ -79,7 +84,9 @@ try{
   JSON.stringify({candidate:'public-fixture',bits:'111100-',http:201,status:'ECART'})));
  await page.goto(home+'controle.html');
  await page.getByRole('button',{name:'Ouvrir COROS pour le test'}).click();
- await page.getByText('R21E · EU · REFUS',{exact:true}).waitFor();
+ await page.locator('#refuse').click();
+ await page.locator('#code:not(:empty)').waitFor();
+ assert.equal(await page.locator('#code').textContent(),'R21E · EU · REFUS');
  assert.equal(page.url(),home+'retour.html');
  await page.getByRole('button',{name:'Copier le résultat'}).click();
  await page.getByText('Résultat copié').waitFor();
