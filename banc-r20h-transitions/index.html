@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f6ef">
+<title>CycloCoach AI · Pente en simulation</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6ef;color:#142d2a;font:16px system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(100%,760px);margin:auto;padding:clamp(14px,4vw,28px)}
+header,.line,.legend{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:20px;flex-wrap:wrap}
+.brand{font-weight:820;letter-spacing:-.05em;font-size:22px}
+.brand b{color:#087763}
+header small{font-weight:650;font-size:13px;color:#516661}
+article{overflow:hidden;background:white;border-radius:22px;border:1px solid #d5dcd2}
+.top{padding:18px 20px 10px}
+h1{font-size:clamp(17px,4vw,22px);margin:0;letter-spacing:-.03em}
+#time{font-weight:650;color:#536c62;font-size:14px}
+#value{font-size:clamp(42px,12vw,80px);margin:10px 0 0;letter-spacing:-.065em;font-weight:840;line-height:1.16;color:#006652;display:block;white-space:nowrap;min-height:1.16em}
+#note{color:#4b625b;font-size:14px;min-height:2.9em;margin:4px 0 0}
+canvas{display:block;width:100%;height:clamp(125px,25vh,220px)}
+.legend{padding:10px 18px 16px;justify-content:flex-start;gap:16px;font-size:13px;font-weight:650;flex-wrap:wrap}
+.key{display:inline-block;width:17px;border-top:3px solid #007762;margin-right:5px;vertical-align:middle}
+.model{border-top:2px dashed #9a5700}
+.bottom{background:#e8f0ea;display:grid;grid-template-columns:1fr 1fr;padding:16px 18px;gap:8px;font-size:13px;font-weight:600}
+.bottom strong{display:block;font-size:clamp(21px,5vw,30px);letter-spacing:-.045em;margin-top:3px}
+#truth{color:#844800}
+#phase{font-size:16px;font-weight:700;margin:16px 0 12px;min-height:1.5em}
+button{border:0;border-radius:14px;background:#075f50;color:white;font:inherit;font-weight:720;min-height:54px;padding:12px;width:100%;cursor:pointer}
+button:focus-visible{outline:3px solid #cb8200;outline-offset:3px}
+footer{color:#516661;font-size:13px;margin:12px 0;line-height:1.45}
+@media (orientation:landscape) and (max-height:490px) and (min-width:540px){
+ main{padding:10px 16px;display:grid;grid-template-columns:1.8fr 1fr;gap:0 12px}
+ header{grid-column:1/-1;margin-bottom:6px}.top{padding:10px 15px 0}#value{font-size:42px;margin:0}#note{font-size:12px;min-height:2.5em}canvas{height:82px}.bottom{padding:7px 15px}.bottom strong{font-size:20px}
+ .legend{padding:4px 12px 8px;gap:10px;font-size:12px}#phase{margin-top:5px}
+}
+</style>
+<main>
+<header><div class="brand">CycloCoach <b>AI</b></div><small>R20H · Simulation à l’arrêt</small></header>
+<article>
+<div class="top">
+<div class="line"><h1>Pente estimée</h1><span id="time">0 s</span></div>
+<output id="value" aria-live="off">—</output>
+<p id="note">En attente du départ simulé</p>
+</div>
+<canvas aria-label="Pente simulée et estimation au fil du temps" role="img"></canvas>
+<div class="legend"><span><i class="key"></i>Estimation</span><span><i class="key model"></i>Pente simulée</span></div>
+<div class="bottom"><div>Pente simulée<strong id="truth">0 %</strong></div><div>Cadence cible<strong>—</strong></div></div>
+</article>
+<section>
+<p id="phase" role="status">Plat, montée, descente et perte GPS</p>
+<button type="button" disabled>Préparation…</button>
+<footer>Lecture accélérée ×10. Données fictives, sans accès au GPS ni aux capteurs. Aucune consigne d’effort.</footer>
+</section>
+</main>
+<script type="module" src="./app.mjs"></script>
+</html>
