@@ -36,6 +36,9 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier R20E, axes routiers 3D et association stricte D47
+        run: node --test banc-r20e-axes-routiers/tests.mjs
+
       - name: Vérifier R20D, contrat local de dalles IGN WMS et CRS
         run: python3 banc-r20d-source-ign-wms/tests.py
 
