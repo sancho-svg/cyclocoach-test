@@ -13,8 +13,8 @@ try{
  // Strict synthetic network, with no passthrough. Only fixture requests are fulfilled.
  await ctx.route('**/*',async r=>{
   const req=r.request(),url=req.url();
-  const file=url.split('?')[0].slice(home.length);
-  if(url.startsWith(home)&&['preparer.html','preparer.mjs','prepare.mjs','retour.html','retour.mjs','reprise.html','reprise.mjs','reprise-ui.mjs'].includes(file))
+  const file=url.split('?')[0].split('#')[0].slice(home.length);
+  if(url.startsWith(home)&&['preparer.html','preparer.mjs','prepare.mjs','retour.html','retour.mjs','reprise.html','reprise.mjs','reprise-ui.mjs','controle.mjs','controle-ui.mjs','controle.html'].includes(file))
    return r.fulfill({contentType:file.endsWith('html')?'text/html':'text/javascript',body:await readFile(new URL('./'+file,import.meta.url))});
   const headers={'access-control-allow-origin':'https://sancho-svg.github.io','access-control-allow-methods':'GET, POST','access-control-allow-headers':'Content-Type'};
   const reply=(obj,status=200)=>r.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(obj)});
@@ -28,6 +28,11 @@ try{
     authorization_endpoint:eu+'/oauth2/authorize',token_endpoint:eu+'/oauth2/token',revocation_endpoint:eu+'/oauth2/revoke',
     code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:['none'],
     response_types_supported:['code'],grant_types_supported:['authorization_code'],scopes_supported:['mcp.tools']});
+  }
+  if(url.startsWith(eu+'/oauth2/authorize?')){
+   const p=new URL(url).searchParams;
+   if(p.get('scope')!=='mcp.tools'||p.get('redirect_uri')!==home+'retour.html'||p.get('response_mode')!=='fragment'||req.method()!=='GET')errors.push('auth');
+   return r.fulfill({status:302,headers:{location:home+'retour.html#error=access_denied&state='+p.get('state')}});
   }
   if(url===eu+'/connect/register'&&req.method()==='POST'){
    attempts++;
@@ -70,4 +75,17 @@ try{
  await page.getByText('R21D2 · EU · CONTEXTE',{exact:true}).waitFor();
  assert.equal(attempts,3);assert.deepEqual(errors,[]);
  console.log('RESULT-UI R21D2 opt-in, partial receipt, safe clipboard, reload, missing context OK');
+ await page.evaluate(()=>localStorage.setItem('cyclocoach.coros.eu.client.v1.replacement.v2',
+  JSON.stringify({candidate:'public-fixture',bits:'111100-',http:201,status:'ECART'})));
+ await page.goto(home+'controle.html');
+ await page.getByRole('button',{name:'Ouvrir COROS pour le test'}).click();
+ await page.getByText('R21E · EU · REFUS',{exact:true}).waitFor();
+ assert.equal(page.url(),home+'retour.html');
+ await page.getByRole('button',{name:'Copier le résultat'}).click();
+ await page.getByText('Résultat copié').waitFor();
+ assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'R21E · EU · REFUS');
+ assert.equal(await page.evaluate(()=>sessionStorage.length),0);
+ await page.reload();await page.getByText('R21E · EU · SESSION',{exact:true}).waitFor();
+ assert.equal(attempts,3);assert.deepEqual(errors,[]);
+ console.log('RESULT-UI R21E simulated denial, clean return and single-use state OK');
 }finally{await browser.close()}

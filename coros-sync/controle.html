@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://mcpeu.coros.com/.well-known/; base-uri 'none'; form-action 'none'">
+<title>CycloCoach AI · Test du retour COROS</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:1rem/1.5 system-ui,sans-serif;background:#f1f5f4;color:#142e38}
+main{width:min(100%,36rem);margin:auto;padding:clamp(15px,5vw,28px)}
+header{display:flex;align-items:center;justify-content:space-between;font-weight:800;color:#09644f}
+small{font-size:.87rem;font-weight:600;color:#49616b}
+h1{font-size:clamp(1.7rem,7vw,2.1rem);letter-spacing:-.03em;line-height:1.13;margin:1.2rem 0 .7rem}
+p{margin:.5rem 0 1rem}
+article{margin:1rem 0;padding:1rem;border-radius:1rem;background:white;border:1px solid #d5e1df}
+h2{font-size:1.15rem;line-height:1.3;margin:0}
+button{color:white;background:#09634f;border:0;border-radius:.9rem;font:inherit;font-weight:750;width:100%;padding:1rem;cursor:pointer}
+button:focus-visible{outline:3px solid #ca7506;outline-offset:3px}
+button:disabled{background:#e2e8e7;color:#49616b}
+output{display:block;color:#094e40;background:#e4f6ed;border-radius:.6rem;padding:.7rem;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;user-select:all;line-height:1.7}
+output:empty{display:none}
+footer{font-size:.92rem;color:#40606b}
+</style></head>
+<body><main>
+<header>CycloCoach AI <small>R21E · Europe</small></header>
+<h1>Vérifier le retour de COROS</h1>
+<p>À l’arrêt, avec Internet. Ton Dura peut rester éteint.</p>
+<article aria-live="polite">
+<h2 id="heading">Sur COROS, choisis « Refuser »</h2>
+<p id="guide">Si COROS affiche les droits demandés, lis-les puis choisis <b>Refuser</b> ou <b>Annuler</b>. N’accepte aucune permission. Si ces choix manquent, reviens en arrière.</p>
+<output id="code"></output>
+</article>
+<button type="button" disabled id="go">Préparation…</button>
+<p id="after" role="status">Si une connexion ou un mot de passe est demandé, reviens en arrière. Ne copie pas l’adresse de la page.</p>
+<footer>Le bouton ouvre le site officiel de COROS Europe avec l’identifiant public déjà créé. COROS peut reconnaître une session ouverte. CycloCoach AI vérifie uniquement le retour. Aucun échange de code contre un jeton, aucune lecture de sortie ni nouvelle inscription.</footer>
+</main><script type="module" src="./controle-ui.mjs"></script></body></html>
