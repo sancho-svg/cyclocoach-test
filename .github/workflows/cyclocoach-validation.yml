@@ -36,6 +36,12 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier G7, consignes et capture locale
+        run: node --test terrain-guide-g7/tests.mjs
+
+      - name: Vérifier G7, nouvelle tentative sans effacement
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-terrain-g7.mjs
+
       - name: Vérifier G6, consignes et capture locale
         run: node --test terrain-guide-g6/tests.mjs
 
