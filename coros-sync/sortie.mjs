@@ -44,8 +44,10 @@ function summary(result,item){
  const active=duration(capture(s,/^Workout Time:\s*([\d:]+)\s*$/gmi)?.[1]);
  const elapsed=duration(capture(s,/^Total Time:\s*([\d:]+)\s*$/gmi)?.[1]);
  const calories=capture(s,/^Calories:\s*([\d.]+)\s*kcal\s*$/gmi);
- if(!km||!(Number(km[1])>0||item.sportType===201&&Number(km[1])===0)||!active||!elapsed||active>elapsed||Math.abs(elapsed*1000-(item.end-item.start))>1500)return null;
- return {km:Number(km[1]),active,elapsed,kcal:calories?Number(calories[1]):null};
+ const absent=item.sportType===201&&!/^\s*Distance\s*:/mi.test(s);
+ if(!absent&&(!km||!Number.isFinite(Number(km[1]))||!(Number(km[1])>0||item.sportType===201&&Number(km[1])===0)))return null;
+ if(!active||!elapsed||active>elapsed||Math.abs(elapsed*1000-(item.end-item.start))>1500)return null;
+ return {km:absent?null:Number(km[1]),active,elapsed,kcal:calories?Number(calories[1]):null};
 }
 function binary(result){
  if(result?.isError||!Array.isArray(result?.content))return null;
@@ -77,10 +79,11 @@ export async function oneRide(day,send,now=Date.now(),indoor=false){
   const buf=binary(raw);if(!buf)return {status:'FIT-FORMAT'};
   stage='INTEGRITE';
   const fit=await inspectFit(buf);
+  const noDistance=sport===201&&fit.distanceCm===null&&(info.km===null||info.km===0);
+  const distanceOK=Number.isSafeInteger(fit.distanceCm)&&info.km!==null&&Math.abs(fit.distanceCm/100000-info.km)<=.01001;
   if(fit.kind!==(sport===201?'indoor':'road')||fit.start!==item.start||Math.abs(fit.elapsed-(item.end-item.start))>1500||
    Math.abs(fit.elapsed-info.elapsed*1000)>1500||!fit.timer||fit.timer>fit.elapsed||
-   Math.abs(fit.timer-info.active*1000)>1500||!Number.isSafeInteger(fit.distanceCm)||
-   Math.abs(fit.distanceCm/100000-info.km)>.01001)return {status:'FIT-DIVERGENCE'};
+   Math.abs(fit.timer-info.active*1000)>1500||!(noDistance||distanceOK))return {status:'FIT-DIVERGENCE'};
   const e=energy(fit,{scope:'activity',unit:'kcal',kcal:info.kcal,signature:fit.signature});
   const status=e.status==='ok'?(e.source==='FIT+COROS'?'FIT-VERIFIE':'FIT-ENERGIE-PARTIELLE'):
     e.status==='conflict'?'FIT-ECART-KCAL':'FIT-SANS-KCAL';
@@ -92,7 +95,7 @@ export async function oneRide(day,send,now=Date.now(),indoor=false){
     load:get(/^Training Load:\s*(\d+)\s*$/gmi,99999),aerobic:get(/^Aerobic TE:\s*(\d+(?:\.\d+)?)\s*$/gmi,5),
     anaerobic:get(/^Anaerobic TE:\s*(\d+(?:\.\d+)?)\s*$/gmi,5)};
   }
-  return {status,...extra,display:{distance:fit.distanceCm/100000,seconds:Math.round(fit.timer/1000),
+  return {status:noDistance&&status==='FIT-VERIFIE'?'FIT-SANS-DISTANCE':status,...extra,display:{distance:noDistance?null:fit.distanceCm/100000,seconds:Math.round(fit.timer/1000),
    records:fit.count,kcal:e.kcal,rate:e.perHour}};
  }catch{return {status:stage+'-ECHEC'}}
 }

@@ -44,7 +44,7 @@ if(r.ride){
  if(d){
   const n=v=>Math.round(v).toLocaleString('fr-FR');
   info.hidden=false;
-  info.textContent=d.distance.toFixed(2).replace('.',',')+' km · '+Math.floor(d.seconds/60)+' min '+d.seconds%60+' s · '+n(d.records)+' relevés'+(d.kcal!=null?' · '+n(d.kcal)+' kcal estimées · '+n(d.rate)+' kcal/h active':'');
+  info.textContent=(d.distance===null?'Distance indisponible':d.distance.toFixed(2).replace('.',',')+' km')+' · '+Math.floor(d.seconds/60)+' min '+d.seconds%60+' s · '+n(d.records)+' relevés'+(d.kcal!=null?' · '+n(d.kcal)+' kcal estimées · '+n(d.rate)+' kcal/h active':'');
   window.addEventListener('pagehide',()=>{info.textContent='';info.hidden=true},{once:true});
  }
 }
@@ -66,7 +66,7 @@ else{
    d.anaerobic!=null?'Effet anaérobie '+d.anaerobic.toLocaleString('fr-FR'):null].filter(Boolean);
   if(more.length)el('sport').textContent+=' · '+more.join(' · ');
   el('heading').textContent='Coupe Internet maintenant';
-  el('guide').textContent='Le FIT et le résumé concordent. '+label+' Désactive le Wi-Fi et les données mobiles sans fermer cet onglet.';
+  el('guide').textContent=(r.status==='FIT-SANS-DISTANCE'?'Durées et calories concordantes. Distance non vérifiable. ':'Le FIT et le résumé concordent. ')+label+' Désactive le Wi-Fi et les données mobiles sans fermer cet onglet.';
   el('after').textContent='Lance le contrôle quand tu as coupé Internet. Il crée puis supprime une copie chiffrée de test dans Chrome. Ton historique reste intact.';
   btn.textContent='Vérifier hors connexion';btn.disabled=false;
   let left=false;
