@@ -80,3 +80,4 @@ try{
  console.log('RESULT-UI consent, copy, offline, cancel, viewport OK');
 }finally{await second.close();local.close()}
 await import('./prepare-browser.mjs');
+await import('./temporaire-browser.mjs');

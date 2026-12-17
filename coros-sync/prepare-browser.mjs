@@ -14,7 +14,7 @@ try{
  await ctx.route('**/*',async r=>{
   const req=r.request(),url=req.url();
   const file=url.split('?')[0].split('#')[0].slice(home.length);
-  if(url.startsWith(home)&&['preparer.html','preparer.mjs','prepare.mjs','retour.html','retour.mjs','reprise.html','reprise.mjs','reprise-ui.mjs','controle.mjs','controle-ui.mjs','controle.html'].includes(file))
+  if(url.startsWith(home)&&['preparer.html','preparer.mjs','prepare.mjs','retour.html','retour.mjs','reprise.html','reprise.mjs','reprise-ui.mjs','controle.mjs','controle-ui.mjs','controle.html','temporaire.mjs','catalogue.mjs'].includes(file))
    return r.fulfill({contentType:file.endsWith('html')?'text/html':'text/javascript',body:await readFile(new URL('./'+file,import.meta.url))});
   const headers={'access-control-allow-origin':'https://sancho-svg.github.io','access-control-allow-methods':'GET, POST','access-control-allow-headers':'Content-Type'};
   const reply=(obj,status=200)=>r.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(obj)});

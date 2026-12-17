@@ -3,8 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>CycloCoach AI · Test du retour COROS</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://mcpeu.coros.com/oauth2/token https://mcpeu.coros.com/oauth2/revoke https://mcpeu.coros.com/mcp; base-uri 'none'; form-action 'none'">
+<title>CycloCoach AI · Connexion temporaire COROS</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:1rem/1.5 system-ui,sans-serif;background:#f1f5f4;color:#142e38}
@@ -22,11 +22,10 @@ output{display:block;color:#094e40;background:#e4f6ed;border-radius:.6rem;paddin
 output:empty{display:none}
 footer{font-size:.92rem;color:#40606b}
 </style></head>
-<body><main>
-<header>CycloCoach AI <small>R21E · Europe</small></header>
-<h1 id="heading">Vérification du retour</h1>
-<article aria-live="polite"><p id="guide">Ne partage pas cette adresse. Seul le résultat ci-dessous est destiné à la conversation.</p><output id="code"></output></article>
-<button type="button" id="go" disabled>Vérification…</button>
-<p id="after" role="status">Si cette page reste bloquée, ferme-la et indique simplement « retour bloqué ».</p>
-<footer>Aucun jeton d’accès demandé. Aucune sortie consultée.</footer>
-</main><script type="module" src="./retour.mjs?v=21e"></script></body></html>
+<body><main><header>CycloCoach AI <small>Retour COROS</small></header>
+<h1 id="heading">Retour en cours</h1>
+<article aria-live="polite"><p id="guide">Garde cet onglet ouvert jusqu’au résultat. Ne partage jamais son adresse.</p><output id="code"></output></article>
+<button type="button" disabled id="go">Vérification…</button>
+<p id="after" role="status">Si cette page reste bloquée plus de deux minutes, indique « retour bloqué ».</p>
+<footer>Le résultat à copier contient uniquement des indicateurs techniques. Il ne contient aucun identifiant ni donnée sportive.</footer>
+</main><script type="module" src="./retour.mjs?v=21f"></script></body></html>

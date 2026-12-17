@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {eu,key,resource,callback} from './prepare.mjs';
+import {startTemporary,finishTemporary,slot} from './temporaire.mjs';
+import {createHash} from 'node:crypto';
+function storage(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k),m}}
+const meta={issuer:eu,registration_endpoint:eu+'/connect/register',authorization_endpoint:eu+'/oauth2/authorize',
+ token_endpoint:eu+'/oauth2/token',revocation_endpoint:eu+'/oauth2/revoke',code_challenge_methods_supported:['S256'],
+ token_endpoint_auth_methods_supported:['none'],response_types_supported:['code'],grant_types_supported:['authorization_code'],
+ scopes_supported:['mcp.tools','openid'],revocation_endpoint_auth_methods_supported:['none']};
+const saved=key+'.replacement.v2',record={candidate:'public-fixture',bits:'111100-',http:201,status:'ECART'};
+const fixture={access_token:'test-value',token_type:'Bearer',scope:'mcp.tools'};
+async function flow({token=fixture,fail=false,serverError=false,revokeStatus=200,loop=false,sse=false,allow=true,revocation=true,grantError=false,unknown=false}={}){
+ const l=storage(),s=storage();l.setItem(saved,JSON.stringify(record));const calls=[],retired=[];
+ let auth;
+ const mock=async(u,o)=>{
+  assert.equal(o.credentials,'omit');assert.equal(o.redirect,'error');assert.equal(o.cache,'no-store');
+  if(u===eu+'/.well-known/oauth-protected-resource/mcp')return Response.json({resource,authorization_servers:[eu],scopes_supported:['mcp.tools']});
+  if(u===eu+'/.well-known/oauth-authorization-server')return Response.json({...meta,revocation_endpoint_auth_methods_supported:revocation?['none']:[]});
+  if(u===eu+'/oauth2/token'){
+   calls.push('exchange');assert.equal(s.getItem(slot),null);
+   assert.equal(o.body.get('code'),'fake-code');assert.equal(o.body.get('client_id'),record.candidate);
+   assert.equal(o.body.get('redirect_uri'),callback);assert.equal(o.body.get('resource'),resource);
+   assert.equal(createHash('sha256').update(o.body.get('code_verifier')).digest('base64url'),auth.get('code_challenge'));
+   if(grantError)return new Response('private-error',{status:400});
+   if(unknown)throw Error('response lost');
+   return Response.json(token);
+  }
+  if(u===eu+'/oauth2/revoke'){
+   retired.push(o.body.get('token_type_hint'));
+   return new Response('',{status:revokeStatus});
+  }
+  assert.equal(u,resource);assert.equal(o.headers.Authorization,'Bearer test-value');
+  const {id,method,params}=JSON.parse(o.body);calls.push(method);
+  if(fail)throw Error('never show this');
+  if(method==='notifications/initialized')return new Response(null,{status:202});
+  if(method==='initialize')return Response.json({jsonrpc:'2.0',id,result:{protocolVersion:'2025-06-18'}});
+  assert.equal(method,'tools/list');
+  if(serverError)return Response.json({jsonrpc:'2.0',id,error:{message:'confidential'}});
+  const result=!params.cursor||loop?{tools:[{name:'queryActivitySummary'},{name:'createTrainingPlan'}],nextCursor:'page2'}:
+   {tools:[{name:'querySportRecords'},{name:'downloadActivityFitFiles'},{name:'queryEvoLab'}]};
+  const reply={jsonrpc:'2.0',id,result};
+  return sse?new Response(':ping\r\n\r\nevent: message\r\ndata: '+JSON.stringify(reply)+'\r\n\r\n',{headers:{'Content-Type':'text/event-stream'}}):Response.json(reply);
+ };
+ const start=await startTemporary(l,s,allow,mock,1000);
+ if(!start.url)return {start,calls,s};
+ auth=new URL(start.url).searchParams;
+ const finish=(str,query='',time=1500)=>finishTemporary(l,s,query,str??'#state='+auth.get('state')+'&code=fake-code',mock,time);
+ return {start,auth,finish,calls,retired,l,s,state:auth.get('state')};
+}
+test('consent required and public revocation advertised',async()=>{
+ assert.equal((await flow({allow:false})).start.status,'ANNULE');
+ assert.equal((await flow({revocation:false})).start.status,'PARAMETRES');
+});
+test('minimal request bound to EU and PKCE',async()=>{
+ const {auth,start,s}=await flow();
+ assert.equal(new URL(start.url).origin,eu);
+ for(const [k,v] of Object.entries({resource,scope:'mcp.tools',response_mode:'fragment',response_type:'code',redirect_uri:callback,code_challenge_method:'S256'}))assert.equal(auth.get(k),v);
+ assert.equal(auth.has('code_verifier'),false);assert.equal(s.m.size,1);
+});
+for(const sse of [true,false])test('only list methods; pagination, disposal and revocation '+sse,async()=>{
+ const f=await flow({sse});assert.deepEqual(await f.finish(),{status:'CATALOGUE-1111',cleanup:'REVOCATION-200'});
+ assert.deepEqual(f.calls,['exchange','initialize','notifications/initialized','tools/list','tools/list']);
+ assert.deepEqual(f.retired,['access_token']);assert.equal(f.s.m.size,0);assert.equal(f.l.m.size,1);
+ assert.equal((await f.finish()).status,'SESSION');
+});
+test('refusal without exchange',async()=>{
+ const f=await flow();assert.equal((await f.finish('#error=access_denied&state='+f.state)).status,'REFUS');assert.deepEqual(f.calls,[]);
+});
+test('ambiguous, unknown, stale and query callbacks refused',async()=>{
+ for(const bad of ['&state=x','&code=duplicate','&error=access_denied','&iss=https://example.com','&scope=openid','&access_token=dummy']){
+  const f=await flow();const r=await f.finish('#state='+f.state+'&code=fake-code'+bad);
+  assert.equal(r.cleanup,'SANS-ECHANGE');assert.deepEqual(f.calls,[]);
+ }
+ const g=await flow();assert.equal((await g.finish('','?state='+g.state+'&code=fake-code')).status,'FORMAT-RETOUR');
+ const h=await flow();assert.equal((await h.finish(null,'',601001)).status,'EXPIRE');
+ const j=await flow();assert.equal((await j.finish('#state='+'x'.repeat(43)+'&code=fake-code')).status,'ETAT');
+});
+test('no change of client across redirects',async()=>{
+ const f=await flow();f.l.setItem(saved,JSON.stringify({...record,candidate:'changed'}));assert.equal((await f.finish()).status,'CONTEXTE');assert.deepEqual(f.calls,[]);
+});
+test('unexpected scope or refresh prevents list and triggers disposal',async()=>{
+ for(const extra of [{scope:'openid mcp.tools'},{refresh_token:'never-refresh'},{id_token:'unexpected'}]){
+  const f=await flow({token:{...fixture,...extra}});
+  assert.equal((await f.finish()).status,'PORTEE');assert.deepEqual(f.calls,['exchange']);
+  assert.deepEqual(f.retired,extra.refresh_token?['access_token','refresh_token']:['access_token']);
+ }
+});
+test('no suppression of revocation failure',async()=>{
+ const f=await flow({revokeStatus:400});assert.equal((await f.finish()).cleanup,'NON-CONFIRME');
+});
+test('revoke on errors and pagination loop',async()=>{
+ for(const o of [{fail:true},{loop:true},{serverError:true}]){
+  const f=await flow(o);const result=await f.finish();
+  assert.ok(['PAGES','LECTURE-ECHEC'].includes(result.status));assert.equal(result.cleanup,'REVOCATION-200');
+  assert.deepEqual(f.retired,['access_token']);assert.doesNotMatch(JSON.stringify(result),/confidential|never show|test-value/);
+ }
+});
+test('uncertain or refused exchange no retries',async()=>{
+ for(const o of [{unknown:true},{grantError:true}]){
+  const f=await flow(o);assert.equal((await f.finish()).status,o.unknown?'ECHANGE-INCERTAIN':'ECHANGE-400');
+  assert.equal((await f.finish()).status,'SESSION');assert.deepEqual(f.calls,['exchange']);
+ }
+});
