@@ -79,3 +79,4 @@ try{
  if(delayed!==1||await p.locator('output').textContent()!=='')throw Error('cancel');
  console.log('RESULT-UI consent, copy, offline, cancel, viewport OK');
 }finally{await second.close();local.close()}
+await import('./prepare-browser.mjs');

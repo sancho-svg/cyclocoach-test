@@ -11,6 +11,12 @@ for(const path of [docs[0],docs[2]]){
    const meta=await response.clone().json().catch(()=>null);
    const scopes=Array.isArray(meta?.scopes_supported)?meta.scopes_supported.filter(x=>typeof x==='string'&&/^[a-zA-Z0-9._:-]{1,60}$/.test(x)).slice(0,40):null;
    console.log('CHECK-EU scopes',JSON.stringify(scopes));
+   if(path===docs[2])console.log('CHECK-EU modes',JSON.stringify({
+    fragment:meta?.response_modes_supported?.includes('fragment')===true,
+    query:meta?.response_modes_supported?.includes('query')===true,
+    code:meta?.grant_types_supported?.includes('authorization_code')===true,
+    revocationPublic:meta?.revocation_endpoint_auth_methods_supported?.includes('none')===true
+   }));
   }
   return response;
  },{Origin:web});
@@ -28,3 +34,5 @@ if(result.aligned&&result.gateway==='EU'){
   }catch{console.log('CHECK-EU',key,'unavailable')}
  }
 }
+import {metadata} from './prepare.mjs';
+try{const exact=await metadata();console.log('RESULT-EU metadata for preparation',!!exact)}catch{console.log('RESULT-EU metadata unavailable')}
