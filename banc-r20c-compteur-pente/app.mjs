@@ -18,9 +18,12 @@ start.addEventListener('click',()=>{if(!ready||interval!==null)return;start.disa
 async function prepare(){
  if(!('serviceWorker' in navigator)){cache.textContent='Préparation hors connexion indisponible dans ce navigateur.';return;}
  try{
-  await navigator.serviceWorker.register('./sw.js');await navigator.serviceWorker.ready;
+  const expected=new URL('./sw.js',location.href).href;
+  if(navigator.serviceWorker.controller?.scriptURL!==expected)await navigator.serviceWorker.register('./sw.js');
+  await navigator.serviceWorker.ready;
   if(!navigator.serviceWorker.controller)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('worker-not-controlling')),10000);navigator.serviceWorker.addEventListener('controllerchange',()=>{clearTimeout(timer);resolve();},{once:true});});
   // Query the controlling worker, verifying every cached resource again before allowing the simulation.
+  if(navigator.serviceWorker.controller?.scriptURL!==expected)throw Error('wrong-worker');
   const result=await new Promise((resolve,reject)=>{const channel=new MessageChannel(),timer=setTimeout(()=>reject(Error('cache-not-confirmed')),12000);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data);};navigator.serviceWorker.controller.postMessage({type:'verify-r20c'},[channel.port2]);});
   if(!result?.ok)throw Error('cache verification failed');
   cache.textContent=result.count+' / '+result.total+' ressources vérifiées · hors connexion prêt';ready=true;start.disabled=false;
