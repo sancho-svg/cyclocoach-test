@@ -36,6 +36,12 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier G9, pente indicative non prescriptive
+        run: node --test terrain-guide-g9/tests.mjs
+
+      - name: Vérifier G9, affichage hors connexion et abstention dans Chromium
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-terrain-g9.mjs
+
       - name: Vérifier G8, alertes et diagnostic altimétrique
         run: node --test terrain-guide-g8/tests.mjs
 
