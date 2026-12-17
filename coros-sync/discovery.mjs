@@ -1,3 +1,4 @@
+import {declared} from './routing.mjs';
 // Fixed public documents only. No cookies, account, redirect, access token or registration.
 export const origin='https://mcp.coros.com';
 export const resource=origin+'/mcp';
@@ -48,7 +49,7 @@ export async function readPublic(path,request=fetch,headers={}){
     length+=value.byteLength;if(length>65536){await reader.cancel();return {...result,error:'size'}}
     raw+=decoder.decode(value,{stream:true});
    }
-   raw+=decoder.decode();return {...result,info:capability(path,JSON.parse(raw))};
+   raw+=decoder.decode();const j=JSON.parse(raw);return {...result,info:capability(path,j),routing:declared(j)};
   }catch{return {...result,error:'invalid'}}
  }catch{return {path,status:null,error:'unavailable'}}
 }

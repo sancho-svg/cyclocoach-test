@@ -30,3 +30,9 @@ test('invalid document and byte limit',async()=>{
  assert.equal((await readPublic(docs[0],async()=>new Response('a'.repeat(65537)))).error,'size');
  assert.equal((await readPublic(docs[0],async()=>new Response('<html>'))).error,'invalid');
 });
+import {corosRoute,declared} from './routing.mjs';
+test('only fixed HTTPS COROS metadata paths without parameters',()=>{
+ for(const bad of ['https://coros.com.example.com/','https://invalidcoros.com','https://example.com@coros.com','https://mcp.coros.com/?secret=1','https://mcp.coros.com/#secret','http://coros.com/','https://example.org/token'])
+  assert.equal(corosRoute(bad),null);
+ assert.deepEqual(declared({issuer:origin,private:'a'}),{issuer:origin+'/'});
+});
