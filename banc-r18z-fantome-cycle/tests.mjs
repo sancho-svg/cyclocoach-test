@@ -1,0 +1,69 @@
+import {openFixture,readFixture,initializeFixture,commitFixture,dropFixture,publicSummary} from './store.mjs';
+import {emptyLedger} from '../banc-r14a-rendez-vous/appointments.mjs';
+import {emptyGhostLedger} from '../banc-r18u-fantome-calendrier/calendar.mjs';
+import {roadFixture} from '../banc-r17m-fantome-gps-lacunes/fixture.mjs';
+import {hash} from '../banc-r8f2-stockage/storage.mjs';
+import {inspectOriginal,preparePredeparture,limits} from '../banc-r18y-fantome-predepart/gate.mjs';
+const ck=(b,m)=>{if(!b)throw Error(m)},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),epoch=631065600000;
+const dec='2026-12-06',jan='2027-01-06',time=d=>Date.parse(d+'T10:00:00Z');
+const road=roadFixture({elapsed:360,grade:5,hr:135,cad:90}),referenceKey=await hash(road);
+const reference={referenceKey,date:'2026-12-05',simulationFixture:true,referenceApproved:false,originalIntegrity:true,exactWholeTrace:true,elapsedQualified:true,routeFeasible:true,trainingAppropriate:true,weatherReviewed:true,safetyReviewed:true,offlinePrepared:true,coachReviewed:true,pauseClass:'no-long-pause',preference:0};
+const plan=date=>({planning:{schema:'R11Q-planning-preview-v1',asOf:date,activePrescription:false,plannedSlots:1,rows:[{date,slot:'candidate',status:'available',editable:true,requiresDayReview:true}]},context:{schema:'R10R-training-context-v1',activePrescription:false,caution:'no-reported-alert'},references:[reference]});
+const fix=(sec)=>({lat:49+sec*6/111194.9266,lon:.2,monoMs:sec*1000,accuracyM:3,fresh:true});
+async function startInput(date){
+ const plannedStartMs=time(date),now=plannedStartMs-60000,plannedDurationMs=420000,original=await inspectOriginal({mode:'simulation',raw:road,referenceKey});
+ const {traceDigest,last}=original.privateBinding,h={source:'simulation-fixture',referenceKey,traceDigest,reviewedAt:now};
+ const proofs={road:{...h,geometry:'exact-order-fixture',direction:'forward',startReviewed:true,finishReviewed:true,approachExcluded:true,noAlternativeRoute:true,mapRevision:'fictional_map',parts:[{from:0,to:last,surface:'asphalt',cyclingAccess:'allowed-fixture',direction:'forward',closure:'none-reported-fixture',restriction:'none-reported-fixture',geometry:'exact-fixture',ambiguity:false}]},conditions:{...h,parts:[{from:0,to:last,forecastFromMs:plannedStartMs,forecastToMs:plannedStartMs+limits.startToleranceMs+plannedDurationMs+limits.bufferMs,referenceConditions:'qualified-fixture',windRelative:'compatible-fixture',gusts:'compatible-fixture',precipitation:'compatible-fixture',temperature:'compatible-fixture',visibility:'compatible-fixture',surfaceReview:'compatible-fixture',traffic:'compatible-fixture',equipment:'compatible-fixture',effortContext:'compatible-fixture'}]},context:{...h,caution:'no-reported-alert',recovery:'compatible-fixture',loadHistory:'qualified-fixture',availability:'planned-normal-slot',coachEnvelope:'qualified-fixture',fatigueReviewed:true,dayReview:true,noExtraTraining:true},resources:{...h,revision:'fictional_cache',offlineVerified:true,noExternalDependency:true,assets:['map','reference','route','guidance','voice-antoinetest','coach'].map(kind=>({kind,digest:'c'.repeat(64),verified:true}))}};
+ const predeparture={mode:'simulation',raw:road,referenceKey,now,plannedStartMs,plannedDurationMs,proofs};
+ const pq=await preparePredeparture(predeparture);ck(pq.status==='simulation-review-ready','test proof refused');
+ const live={source:'simulation-fixture',reviewKey:pq.privateReviewKey,observedAt:plannedStartMs,referenceKey,traceDigest,resourceRevision:'fictional_cache',safety:'clear-fixture',gpsReliable:true,heartReliable:true,cadenceReliable:true,conditionsChanged:false,routeChanged:false,coachEnvelopeValid:true};
+ return {referenceKey,predeparture,start:{fix:fix(0),live,explicit:true,atOriginalStart:true}};
+}
+const cmd=(kind,expectedRevision,now,input)=>({mode:'simulation',explicit:true,kind,expectedRevision,now,input});
+const reject=async f=>{let rejected=false;try{await f()}catch{rejected=true}ck(rejected,'expected reject')};
+export async function runBrowserTests(){
+ const name='cyclocoach-r18z-fixture-validation',checks=[];let db,decInput,janInput,controller,janStart,revision=0;
+ const test=async(label,f)=>{try{await f();checks.push({label,ok:true})}catch(e){checks.push({label,ok:false,error:String(e.message)})}};
+ try{
+  await dropFixture(name);db=await openFixture(name);
+  const decStart=time(dec);
+  await test('initialize new DB, FTP untouched',async()=>{const r=await initializeFixture(db,{mode:'simulation',explicit:true,now:decStart-3600000,ghostLedger:emptyGhostLedger({historyVerified:true}),monthlyLedger:emptyLedger({historyVerified:true,lastAssessment:{date:'2026-07-01',kind:'reference-no-power'}})});ck(r.postWriteVerified&&r.head.state.activeAttempt===null,'initialization')});
+  await test('existing W and production databases rejected',async()=>{await reject(()=>openFixture('cyclocoach-r18w-fixture-validation'));await reject(()=>openFixture('cyclocoach-r16b-declared-appointments-v1'))});
+  await test('preview only one ordinary slot',async()=>{const r=await commitFixture(db,cmd('preview',0,decStart-3500000,plan(dec)));ck(r.postWriteVerified&&r.head.state.ghostLedger.months[0].state==='planned'&&r.head.state.monthlyLedger.months[0].state==='planned','preview');revision=r.revision});
+  decInput=await startInput(dec);
+  await test('plain day review cannot bypass gate',async()=>{const h=await readFixture(db);await reject(()=>commitFixture(db,cmd('start',revision,decStart,{referenceKey,dayReview:true})));ck(same(await readFixture(db),h),'journal changed')});
+  await test('unknown surface cannot start',async()=>{const h=await readFixture(db),bad=structuredClone(decInput);bad.predeparture.proofs.road.parts[0].surface='unknown';await reject(()=>commitFixture(db,cmd('start',revision,decStart,bad)));ck(same(await readFixture(db),h),'journal changed')});
+  await test('approach does not start clock or register',async()=>{const h=await readFixture(db),bad=structuredClone(decInput);bad.start.atOriginalStart=false;await reject(()=>commitFixture(db,cmd('start',revision,decStart,bad)));ck(same(await readFixture(db),h),'journal changed')});
+  await test('rollback of guarded start',async()=>{const h=await readFixture(db);await reject(()=>commitFixture(db,cmd('start',revision,decStart,decInput),{abortBeforeCommit:true}));ck(same(await readFixture(db),h),'partial start')});
+  await test('guarded start atomically opens both registers',async()=>{const r=await commitFixture(db,cmd('start',revision,decStart,decInput));ck(r.postWriteVerified&&r.session&&r.head.state.activeAttempt.reviewKey===decInput.start.live.reviewKey&&r.head.state.ghostLedger.months[0].state==='started'&&r.head.state.monthlyLedger.months[0].state==='started','start');revision=r.revision;controller=r.session});
+  await test('bound simulation reports progress without official result',async()=>{const sample=sec=>({wallMs:decStart+sec*1000,fix:fix(sec),live:{...decInput.start.live,observedAt:decStart+sec*1000}});await controller.update(sample(1));const r=await controller.update(sample(2));ck(r.display&&r.status==='tracking'&&!r.officialResult&&!r.activePrescription,'tracking')});
+  await test('no missing FIT closure without explicit evidence',async()=>{const h=await readFixture(db);await reject(()=>commitFixture(db,cmd('close-missing',revision,decStart+3000,{referenceKey,date:dec,outcome:'interrupted',reason:'unsafe',actualFitAvailable:true})));ck(same(await readFixture(db),h),'journal changed')});
+  const missing={referenceKey,date:dec,outcome:'interrupted',reason:'unsafe',actualFitAvailable:false};
+  await test('rollback of missing FIT closure',async()=>{const h=await readFixture(db);await reject(()=>commitFixture(db,cmd('close-missing',revision,decStart+4000,missing),{abortBeforeCommit:true}));ck(same(await readFixture(db),h),'partial closure')});
+  await test('recover open attempt after reload, without invented result',async()=>{const h=await readFixture(db);db.close();db=await openFixture(name);const r=await readFixture(db);ck(same(h,r)&&r.state.activeAttempt&&r.state.history.length===0,'recovery')});
+  await test('two concurrent missing closures produce one terminal record',async()=>{const c=cmd('close-missing',revision,decStart+86400000,missing),rs=await Promise.allSettled([commitFixture(db,c),commitFixture(db,c)]);ck(rs.filter(x=>x.status==='fulfilled').length===1,'duplicate closure');const h=await readFixture(db);revision=h.revision;ck(h.state.activeAttempt===null&&h.state.history.length===1&&h.state.history[0].actualKey===null&&h.state.history[0].fitPresence==='missing'&&h.state.history[0].chronometric==='non-evaluable'&&h.state.ghostLedger.months[0].state==='interrupted'&&h.state.monthlyLedger.months[0].state==='interrupted','wrong closure')});
+  await test('closed controller cannot display ghost',async()=>{const r=await controller.update({wallMs:decStart+5000,fix:fix(5),live:{...decInput.start.live,observedAt:decStart+5000}});ck(r.display===null&&r.status==='non-comparable','still active')});
+  await test('same month cannot be restarted',async()=>{const h=await readFixture(db),fresh=await startInput('2026-12-07');await reject(()=>commitFixture(db,cmd('start',revision,decStart+86400001,fresh)));ck(same(await readFixture(db),h),'unexpected retry')});
+  janStart=time(jan);janInput=await startInput(jan);
+  await test('following month is not blocked by missing FIT identity',async()=>{let r=await commitFixture(db,cmd('preview',revision,janStart-3600000,plan(jan)));revision=r.revision;ck(r.head.state.ghostLedger.months.at(-1).state==='planned','cannot plan later');r=await commitFixture(db,cmd('start',revision,janStart,janInput));revision=r.revision;ck(r.session&&r.head.state.history.length===1&&r.head.state.activeAttempt.date===jan,'cannot start later')});
+  const actualRaw=roadFixture({start:Math.floor((janStart-epoch)/1000),elapsed:300,dx:7.2,speed:25.92,grade:5,hr:130,cad:90}),actualKey=await hash(actualRaw);
+  const binding={source:'simulation-fixture',referenceKey,actualKey,cadenceRange:[89,91],heartCeiling:150},review={source:'simulation-fixture',referenceKey,actualKey,reviewKey:janInput.start.live.reviewKey,exactRouteReviewed:true,sameDirection:true,sameStartFinish:true,weatherComparable:true,trafficComparable:true,surfaceComparable:true,effortContextComparable:true};
+  const settled={date:jan,binding,referenceRaw:road,actualRaw,review};
+  await test('FIT is not accepted before its end',async()=>{const h=await readFixture(db);await reject(()=>commitFixture(db,cmd('settle',revision,janStart+1000,settled)));ck(same(await readFixture(db),h),'future session accepted')});
+  await test('unbound post-ride review rejected',async()=>{const h=await readFixture(db),bad=structuredClone(settled);bad.review.reviewKey='0'.repeat(64);await reject(()=>commitFixture(db,cmd('settle',revision,janStart+360000,bad)));ck(same(await readFixture(db),h),'bad proof accepted')});
+  await test('ordinary later FIT settlement after missing history',async()=>{const r=await commitFixture(db,cmd('settle',revision,janStart+360000,settled));revision=r.revision;const s=r.head.state;ck(r.postWriteVerified&&s.activeAttempt===null&&s.history.length===2&&s.history[0].actualKey===null&&s.history[1].actualKey===actualKey&&s.history[1].chronometric==='faster'&&s.ghostLedger.lastCompleted===jan&&s.monthlyLedger.lastAssessment.date==='2026-07-01','settlement failed');ck(await hash(road)===referenceKey&&await hash(actualRaw)===actualKey,'original changed')});
+  await test('duplicate normal FIT settlement refused',async()=>{const h=await readFixture(db);ck(h.state.activeAttempt===null,'still running');await reject(()=>commitFixture(db,cmd('settle',revision,janStart+360001,settled)))});
+  await test('public diagnostic anonymized and no fabricated result',async()=>{const h=await readFixture(db),v=publicSummary(h),j=JSON.stringify(v);ck(v.attempts===2&&v.missingFitAttempts===1&&!v.openAttempt&&!v.realDatabaseModified&&!v.privateValuesExported&&!j.includes(referenceKey)&&!j.includes(actualKey)&&!j.includes(jan),'leak')});
+  await test('reopen preserves two terminal records and identical FTP',async()=>{const h=await readFixture(db);db.close();db=await openFixture(name);ck(same(h,await readFixture(db)),'readback differs')});
+  await test('missing FIT can be explicitly non-evaluable rather than interrupted',async()=>{
+   const other='cyclocoach-r18z-fixture-non-evaluable';let d;
+   try{await dropFixture(other);d=await openFixture(other);await initializeFixture(d,{mode:'simulation',explicit:true,now:decStart-3600000,ghostLedger:emptyGhostLedger({historyVerified:true}),monthlyLedger:emptyLedger({historyVerified:true,lastAssessment:{date:'2026-07-01',kind:'reference-no-power'}})});
+    await commitFixture(d,cmd('preview',0,decStart-3500000,plan(dec)));await commitFixture(d,cmd('start',1,decStart,decInput));
+    const r=await commitFixture(d,cmd('close-missing',2,decStart+3000,{referenceKey,date:dec,outcome:'non-evaluable',reason:'invalid-test',actualFitAvailable:false}));
+    ck(r.postWriteVerified&&r.head.state.history[0].actualKey===null&&r.head.state.history[0].state==='non-evaluable'&&r.head.state.monthlyLedger.months[0].state==='non-evaluable','wrong missing state')
+   }finally{d?.close();await dropFixture(other)}
+  });
+  await test('historic generation alteration detected',async()=>{await new Promise((ok,no)=>{const t=db.transaction('journal','readwrite'),st=t.objectStore('journal'),q=st.get('generation-000003');q.onsuccess=()=>{const h=q.result;h.state.history[0].actualKey='a'.repeat(64);st.put(h,'generation-000003')};t.oncomplete=ok;t.onerror=t.onabort=no});await reject(()=>readFixture(db))});
+ }finally{db?.close();await dropFixture(name)}
+ return {checks,total:checks.length,passed:checks.filter(x=>x.ok).length,simulationOnly:true,realDatabaseModified:false};
+}

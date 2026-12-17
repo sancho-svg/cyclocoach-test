@@ -1,0 +1,12 @@
+# R18Z — cycle de confrontation intégré, registre fictif
+
+Intègre en simulation le calendrier R18U, le contrôle préalable R18Y, le rapprochement de FIT R18V et une génération indépendante du registre atomique R18W. Ne modifie pas le registre R18W, les bases de production, le cahier des charges ni les archives. Aucun départ ou résultat officiel, aucune prescription réelle. Le contrôle préalable est limité aux preuves synthétiques, à la chronologie complète stricte sans pause et à l'environnement fictif.
+
+- Un départ exige le résultat du contrôle R18Y et le démarrage qualifié à l'origine; une simple case jour validé ne suffit pas. L'identité de revue, la référence et la date sont liées à l'essai démarré. Le départ est écrit atomiquement dans les deux registres.
+- Un essai ouvert peut être retrouvé après fermeture de la page, sans reprendre automatiquement un chronomètre ni inventer d'observations. Un contrôleur dont le registre ne correspond plus à l'essai coupe le fantôme.
+- Sans FIT, clôture explicite en « interrompu » ou « non évaluable », avec motif, sans hash inventé (actualKey null), sans temps comparé et sans qualification de performance. Un essai terminé ne peut pas être rouvert automatiquement. Le résultat ne consomme pas un second créneau mensuel; il ne compte pas comme confrontation comparable terminée.
+- Avec FIT, provenance et identité distinctes, date et créneau rapprochés du départ (tolérance technique provisoire de -15 à +60 secondes), séance terminée, revue liée à l'essai et aux deux originaux, comparaison calculée via R18V. La présence d'un FIT ne prouve pas une comparaison valide. Une activité manquante antérieure n'empêche pas une autre confrontation valide ultérieure.
+- Historique immuable, générations chaînées par empreinte, transaction atomique (y compris les deux registres couplés), comparaison et échange de révision, rejet des doublons, interruption avant validation, réouverture et contrôle d'intégrité. Protection du registre FTP indépendant.
+- Export agrégé uniquement, aucune coordonnée, date, identité de source ni empreinte exportée. La base strictement fictive est détruite à la fin de la réception automatique.
+
+24 contrôles navigateur avec des FIT générés et des dates/conditions fictives. Les limites de ce modèle ne présument ni la faisabilité réelle d'un trajet ni les conditions de pratique. Un FIT réel incomplet, une capture téléphone indépendante ou des preuves manquantes ne doivent jamais rendre une référence admissible par simple substitution.
