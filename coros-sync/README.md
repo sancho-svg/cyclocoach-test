@@ -69,3 +69,11 @@ Après accord énergétique et réponse 200 à la révocation, garder la page ou
 La mention HORS-LIGNE repose sur le signal réseau du navigateur pendant le contrôle. Le banc ne vérifie pas le redémarrage de l’application après fermeture. La confirmation en deux temps et l’insertion conditionnelle sont expérimentales. Il n’y a ni intégration à la collection R9, ni synchronisation permanente, ni récupération en arrière-plan. Les commandes de test existantes utilisent uniquement des simulations pour le compte, dont la révocation non confirmée.
 
 En intérieur uniquement, si le FIT ne contient aucune distance et que le résumé omet cette donnée ou annonce zéro, FIT-SANS-DISTANCE conserve la durée et les calories concordantes et signale l’absence de distance. Une distance positive annoncée uniquement par le résumé, un doublon de champ ou une valeur illisible empêchent cette qualification. Une valeur manquante ne devient jamais un zéro dans le bilan. La distance n’est pas estimée.
+
+## R21I — Simulation de la continuité d’accès
+
+Le module session.mjs ne reçoit que des états et des dates. Il n’est raccordé à aucune page et ne stocke aucun secret. Les deux tests physiques précédents restent temporaires. Une prochaine connexion durable nécessitera un accord explicite, une origine isolée et un stockage protégé. Le mot de passe reste chez COROS. L’accès aux fonctions de lecture doit être limité par le client et les droits réellement accordés doivent être compris avant activation.
+
+Le modèle distingue la consultation locale, la réutilisation de l’accès, son renouvellement, le refus et la déconnexion. Les exemples de 30 et 180 jours reprennent la FAQ officielle COROS MCP, question 11. Les échéances effectives doivent être prises en compte. Les lectures interrompues ne relancent aucune autorisation. Après un renouvellement incertain, l’ancien accès ne doit pas être rejoué. Les opérations concurrentes, la rotation atomique du stockage, la déconnexion distante et la résistance aux interruptions doivent encore être mises en œuvre et vérifiées en situation réelle. La simulation ne garantit pas la disponibilité du renouvellement pour l’inscription actuelle.
+
+Référence consultée le 17 décembre 2026, [FAQ COROS MCP](https://github.com/coroslab/COROS-MCP/blob/main/docs/en/faq.md).
