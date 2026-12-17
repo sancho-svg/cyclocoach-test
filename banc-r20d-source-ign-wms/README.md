@@ -1,0 +1,12 @@
+# R20D — entrée locale de dalles MNT LiDAR HD IGN (WMS, France métropolitaine)
+
+Adapte une dalle WMS GeoTIFF locale fournie par l'interface officielle de téléchargement de cartes.gouv.fr, au schéma candidat de R20B. Pas de téléchargement automatisé, routage, preuve de chaussée ou cible. Le contrat contrôle l'hôte HTTPS, la couche et le format officiels, le nom de dalle, les coordonnées du rectangle, les dimensions, le pas et l'empreinte du fichier. Aucun URI arbitraire, aucune donnée personnelle envoyée.
+
+Certaines réponses WMS fournissent une WKT Lambert-93 au datum incomplet. Pour ce cas précisément, les paramètres de projection, axes projetés et unités sont vérifiés en plus du CRS explicitement demandé, et le module transforme les coordonnées avec EPSG:2154 en marquant le résultat **candidat non qualifié**. Toute autre projection ou datum connu contradictoire est refusé. Un hash seul n'est pas une signature ni une preuve de qualité. IGN69 est déclaré dans le nom du produit ; ni la date d'acquisition du raster, ni sa précision verticale absolue, ni la hauteur de la chaussée ne sont attestées par ce module. Le fichier réel ne fait pas partie du dépôt.
+
+Contrat limité aux dalles WMS métropolitaines à 50 cm, non à tous les territoires français. Les autres sources et datums devront avoir leur propre contrat vérifié et des contrôles de raccordement. Les restrictions de zones et nodata sont respectées par R20B. La préparation d'une route exige toujours la preuve indépendante de chaussée D47/D51.
+
+Tests déterministes sans GDAL : `python3 banc-r20d-source-ign-wms/tests.py`.
+Source : https://cartes.gouv.fr/telechargement/IGNF_MNT-LIDAR-HD ; https://www.data.gouv.fr/datasets/mnt-lidar-hd ; Licence Ouverte 2.0. 
+
+Contrôle local d'un fichier réel ouvert et vérifié : `python3 banc-r20d-source-ign-wms/verify-tile.py DOSSIER_LOCAL/source.json`. Le manifeste JSON indique `filename` (fichier local voisin), `url` (URL complète de la dalle), `sha256` et `retrieved` (date de collecte, pas date de levé). Dépendances GDAL/NumPy. Le test compare les interpolations aux pixels du même raster, démontre le refus des données hors couverture et sans preuve de chaussée, puis exerce R20B sur une géométrie **fictive** dans le terrain réel. Il ne valide pas la précision verticale ni la pente d'une route réelle. L'option `--candidate` crée un résultat expérimental réservé au test, jamais à la navigation.
