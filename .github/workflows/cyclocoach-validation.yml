@@ -36,6 +36,9 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier R19F, import PBF et parité du découpage
+        run: python3 banc-r19f-import-pbf/tests.py
+
       - name: Vérifier R19E, catalogue multizone et parité D47
         run: node --test banc-r19e-cartes-multizones/tests.mjs
 
