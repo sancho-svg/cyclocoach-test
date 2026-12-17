@@ -61,7 +61,21 @@ try{
  for(const [width,height] of [[320,650],[360,740],[800,380]]){
   await p.setViewportSize({width,height});if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('width');
  }
- await ctx.unrouteAll({behavior:'wait'});await ctx.route('https://mcp.coros.com/**',route=>route.abort());
+ await p.unrouteAll({behavior:'wait'});
+ let failures=0;
+ await p.route('https://mcp.coros.com/**',route=>{failures++;return route.abort()});
  await p.reload();await p.locator('button').click();await p.getByText('Lecture incomplète').waitFor();
- console.log('RESULT-UI consent, copy, offline, viewport OK');
+ if(failures!==3||await p.locator('output').textContent()!=='R21C · ? · X.X.X · 0000000')throw Error('offline');
+ await p.unrouteAll({behavior:'wait'});
+ let delayed=0;
+ await p.route('https://mcp.coros.com/**',async route=>{
+  delayed++;await new Promise(r=>setTimeout(r,700));await route.abort().catch(()=>{});
+ });
+ await p.reload();
+ await Promise.all([p.waitForRequest(r=>r.url().startsWith(origin+'/')),p.locator('button').click()]);
+ await p.getByRole('button',{name:'Interrompre'}).click();
+ await p.getByText('Test interrompu').waitFor();
+ await p.unrouteAll({behavior:'wait'});
+ if(delayed!==1||await p.locator('output').textContent()!=='')throw Error('cancel');
+ console.log('RESULT-UI consent, copy, offline, cancel, viewport OK');
 }finally{await second.close();local.close()}
