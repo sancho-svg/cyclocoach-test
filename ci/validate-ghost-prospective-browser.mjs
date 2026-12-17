@@ -40,12 +40,13 @@ try{
  browser=await chromium.launch({headless:true});
  const ctx=await browser.newContext({acceptDownloads:true,viewport:{width:390,height:844},isMobile:true,hasTouch:true}),origin='http://127.0.0.1:'+server.address().port,url=origin+'/'+dir+'/index.html';
   await ctx.addInitScript(()=>{
-  let sec=-6,callback=null;
+  let sec=-6,callback=null,onerror=null;
   const epoch=631065600000+1165399200*1000;
   Date.now=()=>epoch+sec*1000;
   Object.defineProperty(performance,'now',{value:()=>100000+sec*1000});
-  Object.defineProperty(navigator,'geolocation',{value:{watchPosition(fn){callback=fn;return 1},clearWatch(){callback=null}}});
+  Object.defineProperty(navigator,'geolocation',{value:{watchPosition(fn,err){callback=fn;onerror=err;window.syntheticWatchActive=true;return 1},clearWatch(){callback=null;onerror=null;window.syntheticWatchActive=false}}});
   Object.defineProperty(navigator,'wakeLock',{value:{async request(){const lock=new EventTarget();lock.released=false;lock.release=async()=>{lock.released=true;lock.dispatchEvent(new Event('release'))};return lock}}});
+  window.denySyntheticPermission=()=>onerror?.({code:1});
   window.emitSyntheticFix=(s,lat,speed)=>{sec=s;callback?.({timestamp:Date.now(),coords:{latitude:lat,longitude:.2,accuracy:5,speed}})};
  });
  let ui=await ctx.newPage(),errors=[];ui.on('pageerror',e=>errors.push(String(e.message)));
@@ -55,9 +56,9 @@ try{
   await ui.goto(url);await waitEnabled('prepareOffline');await active(['prepareOffline']);await ui.locator('#prepareOffline').click();
   await ui.waitForFunction(()=>document.querySelector('#cacheState').textContent.includes('21 / 21 ressources vérifiées'),{},{timeout:120000});
   await active([]);await ctx.setOffline(true);await waitEnabled('gps');await active(['gps']);
-  await ui.locator('#gps').click();await ui.waitForFunction(()=>document.getElementById('status').textContent.includes('Recherche'));
-  // Wait for installation of the watch; events in synthetic tests only.
-  await ui.waitForTimeout(300);
+  await ui.locator('#gps').click();await ui.waitForFunction(()=>window.syntheticWatchActive===true);
+  await ui.evaluate(()=>denySyntheticPermission());await waitEnabled('gps');await active(['gps']);
+  await ui.locator('#gps').click();await ui.waitForFunction(()=>window.syntheticWatchActive===true);
   await ui.evaluate(()=>{for(let i=-6;i<=-4;i++)emitSyntheticFix(i,49,0)});
   await waitEnabled('start');await active(['start']);
   await ui.locator('#start').click();await waitEnabled('stop');await active(['stop']);

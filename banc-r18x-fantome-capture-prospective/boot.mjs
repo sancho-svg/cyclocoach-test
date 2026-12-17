@@ -1,6 +1,6 @@
 import {setCacheState} from './app.mjs';
 const $=id=>document.getElementById(id),status=$('cacheState'),prepare=$('prepareOffline');
-const VERSION='R18X-P1',CACHE='cyclocoach-r18x-p1-static-v1',scope=new URL('./',import.meta.url),script=new URL('sw.js',scope).href,endpoint=new URL('__manifest__',scope).href,root=new URL('../',scope);
+const VERSION='R18X-P2',CACHE='cyclocoach-r18x-p2-static-v1',scope=new URL('./',import.meta.url),script=new URL('sw.js',scope).href,endpoint=new URL('__manifest__',scope).href,root=new URL('../',scope);
 const supported='serviceWorker'in navigator&&'caches'in globalThis&&globalThis.isSecureContext;
 const controlled=()=>navigator.serviceWorker?.controller?.scriptURL===script;
 let busy=false,ready=false;

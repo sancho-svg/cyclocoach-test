@@ -20,6 +20,7 @@ function render(){
 export function setCacheState(state){cache=state;if(stage==='boot'&&cache.ready){stage='offline';status('Couper Internet (Wi-Fi et données mobiles), laisser la localisation activée.')}render()}
 function clear(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}if(timer!==null){clearInterval(timer);timer=null}if(wake){wake.release().catch(()=>{});wake=null}}
 function fail(reason){failed=true;r.flag(reason)}
+function retryGps(message){if(stage!=='acquire')return;stage='offline';readyToStart=false;clear();status(message);render()}
 function save(){
  if(writing||!id||r.phase()!=='recording')return;
  writing=true;lastSave=performance.now();const snap=r.snapshot();
@@ -27,7 +28,7 @@ function save(){
 }
 async function getWake(){
  if(!navigator.wakeLock)return false;
- try{const lock=await navigator.wakeLock.request('screen');wake=lock;lock.addEventListener('release',()=>{if(wake===lock){wake=null;if(stage==='recording'||stage==='starting'){fail('wake-lock');save()}render()}});return true}catch{return false}
+ try{const lock=await navigator.wakeLock.request('screen');wake=lock;lock.addEventListener('release',()=>{if(wake===lock){wake=null;if(stage==='recording'||stage==='starting'){fail('wake-lock');save()}else if(stage==='acquire')retryGps('Maintien de l’écran interrompu. À l’arrêt, préparer de nouveau le GPS.');render()}});return true}catch{return false}
 }
 $('gps').onclick=async()=>{
  if($('gps').disabled)return;stage='acquire';render();status('Recherche de positions GPS précises à l’arrêt…');
@@ -41,12 +42,12 @@ $('gps').onclick=async()=>{
    if(stage==='acquire'){readyToStart=r.stationary(Date.now());if(readyToStart)status('Téléphone immobile. Démarrer ici, puis lancer le Dura en restant à l’arrêt.');else status('Attendre le GPS à l’arrêt…')}
    if(stage==='recording'&&performance.now()-lastSave>=30000)save();
    render();
-  },()=>{if(stage==='recording'){fail('gps-error');save()}else if(stage==='acquire'){readyToStart=false;status('GPS indisponible. Vérifier la localisation Android et attendre à l’arrêt.');render()}},{enableHighAccuracy:true,maximumAge:0,timeout:10000});
+  },error=>{if(stage==='recording'||stage==='starting'){fail('gps-error');save()}else if(stage==='acquire'){if(error?.code===1)retryGps('Autorisation GPS refusée. Vérifier les autorisations Android puis réessayer à l’arrêt.');else retryGps('GPS indisponible. Vérifier la localisation Android, puis réessayer à l’arrêt.')}},{enableHighAccuracy:true,maximumAge:0,timeout:10000});
   timer=setInterval(()=>{if(stage==='acquire'){readyToStart=r.stationary(Date.now());if(!readyToStart)status('Attendre des positions GPS récentes à l’arrêt…');render()}},1000);
  }catch{clear();stage='offline';status('Préparation GPS impossible. Vérifier les autorisations et réessayer hors connexion.');render()}
 };
 $('start').onclick=async()=>{
- if($('start').disabled||!r.start(Date.now(),true))return;
+ if($('start').disabled)return;if(!r.start(Date.now(),true)){readyToStart=false;status('Positions GPS trop anciennes. Attendre à l’arrêt…');render();return}
  stage='starting';render();id=crypto.randomUUID();lastSave=performance.now();
  try{await checkpoint(db,id,r.snapshot());if(document.hidden)fail('hidden');if(navigator.onLine)fail('network');if(!wake||wake.released)fail('wake-lock');stage='recording';status('Enregistrement actif. Attendre quelques secondes à l’arrêt avant de lancer le Dura. Rouler normalement, sans toucher cet écran. À l’arrivée, arrêter le Dura, attendre quelques secondes à l’arrêt, puis terminer ici.');render()}
  catch{r.flag('storage');r.stop(Date.now(),true);clear();stage='offline';status('Enregistrement non démarré : sauvegarde locale impossible.');render()}

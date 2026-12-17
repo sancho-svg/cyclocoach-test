@@ -1,5 +1,5 @@
-// R18X-P1 — pinned public assets, isolated scope; no private data in Cache Storage.
-const VERSION='R18X-P1',CACHE='cyclocoach-r18x-p1-static-v1';
+// R18X-P2 — pinned public assets, isolated scope; no private data in Cache Storage.
+const VERSION='R18X-P2',CACHE='cyclocoach-r18x-p2-static-v1';
 const ASSETS={
   "banc-r17a-fantome-chronologie/timeline.mjs": "80de220448b446e4ade964a9a82beb8b5056708b",
   "banc-r17l-fantome-horloge-observee/timeline.mjs": "799cf12d69f61508bcd4730fa2fb14cf6bb05d1e",
@@ -7,10 +7,10 @@ const ASSETS={
   "banc-r17n-fantome-preuves-pauses/evidence.mjs": "759d7ada6d3ef51c58707e235e089e4043d84716",
   "banc-r17s-fantome-seuil-minute/stops.mjs": "c48a577eb344516da8352495706c940f59575b10",
   "banc-r17t-fantome-intervalles-arrets/intervals.mjs": "83cd5421e079817e3896b47a14140b7c65ccd5f3",
-  "banc-r18x-fantome-capture-prospective/app.mjs": "0df5a028beb3701b39a8ccc4f25f285c82fa5447",
-  "banc-r18x-fantome-capture-prospective/boot.mjs": "c64b0234c41440335d8fa98966fca6b07062a970",
+  "banc-r18x-fantome-capture-prospective/app.mjs": "8f1bb3fc0c96638ae61a390a0214ee774aa99130",
+  "banc-r18x-fantome-capture-prospective/boot.mjs": "1ea0aab5215be3d54c6b1726d1bcda7029a4f12a",
   "banc-r18x-fantome-capture-prospective/corroborate.mjs": "5b9b7d5200ed195d6f2655178c7d2b8a80bda9fc",
-  "banc-r18x-fantome-capture-prospective/index.html": "ab12afd911dc4501ff60050f92067a83b543ec3b",
+  "banc-r18x-fantome-capture-prospective/index.html": "018d042dc50e66271bd7095178400c281111ae60",
   "banc-r18x-fantome-capture-prospective/recorder.mjs": "1ccba57a09552591b1b5dd6b4b610d73f698a1e8",
   "banc-r18x-fantome-capture-prospective/store.mjs": "0611279e9f2c8b145c958bf875852f17a6a7f1d1",
   "banc-r18x-fantome-capture-prospective/worker.mjs": "0f6c14cfa24894a4addc657ccb1f221941adeb28",

@@ -1,4 +1,4 @@
-# R18X-P1 — capture prospective indépendante (banc isolé)
+# R18X-P2 — capture prospective indépendante (banc isolé)
 
 Option pour une sortie ordinaire, pas une prescription ni un test de performance. L'utilisateur consent explicitement à la localisation et au démarrage. Après mise en cache des ressources publiques, Internet coupé, GPS activé, téléphone fixé, démarrer à l'arrêt, attendre quelques secondes, démarrer le Dura. Effectuer la sortie habituelle sans manipulation de l'écran. A l'arrivée et à l'arrêt, terminer le Dura, attendre quelques secondes puis terminer l'enregistrement du téléphone. Lorsqu'il est disponible, sélectionner uniquement le FIT correspondant à cette même sortie.
 
