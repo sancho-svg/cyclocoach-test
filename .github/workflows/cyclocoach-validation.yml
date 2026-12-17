@@ -36,6 +36,12 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier G5, consignes et capture locale
+        run: node --test terrain-guide-g5/tests.mjs
+
+      - name: Vérifier G5, banc terrain hors connexion et sauvegarde
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node ci/validate-terrain-g5.mjs
+
       - name: Vérifier R19H, détection des mises à jour de cartes
         run: node --test banc-r19h-fraicheur-cartes/tests.mjs
 
