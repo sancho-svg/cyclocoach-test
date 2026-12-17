@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f5f7f9"><title>CycloCoach AI — Compteur de pente R20C</title><link rel="stylesheet" href="./style.css"></head>
+<body><main>
+<header><div class="brand">CycloCoach <strong>AI</strong></div><p class="test">R20C · Simulation à l'arrêt</p></header>
+<section class="meter" aria-label="Compteur de simulation">
+ <article class="reading slope"><h1>Pente (%)</h1><p id="grade" class="number" aria-live="off">—</p><p id="gradeNote" class="note">En attente</p></article>
+ <article class="reading cadence"><h2>Cadence cible</h2><p id="target" class="number">—</p><p class="units">tr/min</p><p id="targetNote" class="note">Aucune cible qualifiée</p></article>
+</section>
+<section class="activity" aria-label="Avancement de la simulation">
+ <div><p id="phase" class="phase" role="status">Préparation</p><p id="detail">Les valeurs de cet essai sont fictives.</p></div>
+ <progress id="progress" max="120" value="0" aria-label="Progression de la simulation"></progress>
+</section>
+<button id="start" type="button" disabled>Lancer la simulation</button>
+<p id="cache" role="status">Vérification des ressources locales…</p>
+<p class="notice">Aucun GPS ni capteur utilisé. Aucune direction ni prescription réelle. Test à l'arrêt uniquement.</p>
+</main><script type="module" src="./app.mjs"></script></body></html>
