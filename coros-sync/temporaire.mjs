@@ -1,6 +1,6 @@
 import {metadata,eu,callback,resource,key} from './prepare.mjs';
 import {eligible} from './controle.mjs';
-import {inspectOnce} from './catalogue.mjs?v=21g';
+import {inspectOnce} from './catalogue.mjs?v=21h';
 export const rideSlot=key+'.r21g.onefit';
 export const slot=key+'.r21f.temporary';
 export const localSlot=key+'.r21f2.temporary';
@@ -9,10 +9,12 @@ const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').repl
 const digest=async s=>encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))));
 const isNonce=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(x);
 export const idle=status=>({status,cleanup:'SANS-ECHANGE'});
-export async function startTemporary(local,session,allow,request=fetch,now=Date.now(),protectedReturn=false,day=null){
+export async function startTemporary(local,session,allow,request=fetch,now=Date.now(),protectedReturn=false,day=null,reference=null){
+ const indoor=reference!==null;
+ if(indoor&&(!day||typeof reference!=='string'||!/^([a-f0-9]{64}|none)$/.test(reference)))return idle('ACCORD');
  const ride=day!==null;
  const target=ride?rideSlot:protectedReturn===true?localSlot:slot;
- if(ride&&(allow!=='READ-ONE-FIT'||protectedReturn!==true||!(await import('./sortie.mjs')).dayOK(day,now)))return idle('ACCORD');
+ if(ride&&(allow!==(indoor?'READ-INDOOR-TEST':'READ-ONE-FIT')||protectedReturn!==true||!(await import('./sortie.mjs?v=21h')).dayOK(day,now)))return idle('ACCORD');
  if(!ride&&allow!==true)return idle('ANNULE');
  const id=eligible(local);
  if(!id)return idle('CONTEXTE');
@@ -27,7 +29,7 @@ export async function startTemporary(local,session,allow,request=fetch,now=Date.
   url.search=new URLSearchParams({client_id:id,redirect_uri:callback,response_type:'code',response_mode:'fragment',
    resource,scope:'mcp.tools',state,code_challenge:await digest(verifier),code_challenge_method:'S256'}).toString();
   if(protectedReturn===true)url.searchParams.delete('response_mode');
-  const data=JSON.stringify({hash:await digest(ride?state+'|one-fit|'+day:state),binding:await digest(id),verifier,created:now,...(ride?{day}:{})});
+  const data=JSON.stringify({hash:await digest(ride?state+'|one-fit|'+day+(reference===null?'':'|indoor|'+reference):state),binding:await digest(id),verifier,created:now,...(ride?{day}:{}),...(indoor?{reference}:{})});
   session.setItem(target,data);
   if(session.getItem(target)!==data)return idle('STOCKAGE');
   return {url:url.href};
@@ -35,7 +37,7 @@ export async function startTemporary(local,session,allow,request=fetch,now=Date.
 }
 export async function finishTemporary(local,session,query,fragment,request=fetch,now=Date.now(),mode=null,ride=false){
  const v2=mode!==null,target=ride?rideSlot:v2?localSlot:slot;
- let day=null;
+ let day=null,reference=null;
  let grant;
  try{
   const raw=session.getItem(target);session.removeItem(target);
@@ -46,8 +48,12 @@ export async function finishTemporary(local,session,query,fragment,request=fetch
   if(!id||c.binding!==await digest(id)||!isNonce(c.verifier))return idle('CONTEXTE');
   if(ride){
    if(mode!=='local')return idle('PROTECTION');
-   if(!(await import('./sortie.mjs')).dayOK(c.day,now))return idle('DATE');
+   if(!(await import('./sortie.mjs?v=21h')).dayOK(c.day,now))return idle('DATE');
    day=c.day;
+   if('reference' in c){
+    if(typeof c.reference!=='string'||!/^([a-f0-9]{64}|none)$/.test(c.reference))return idle('ETAT');
+    reference=c.reference;
+   }
   }
   if(!v2&&(query||!fragment?.startsWith('#')||fragment.length>8192))return idle('FORMAT-RETOUR');
   if(v2){
@@ -58,7 +64,7 @@ export async function finishTemporary(local,session,query,fragment,request=fetch
    if(query&&!query.startsWith('?')||fragment&&!fragment.startsWith('#'))return idle('FORMAT-RETOUR');
   }
   const p=new URLSearchParams((query||fragment).slice(1));
-  if(!isNonce(p.get('state'))||p.getAll('state').length!==1||await digest(ride?p.get('state')+'|one-fit|'+day:p.get('state'))!==c.hash)return idle('ETAT');
+  if(!isNonce(p.get('state'))||p.getAll('state').length!==1||await digest(ride?p.get('state')+'|one-fit|'+day+(reference===null?'':'|indoor|'+reference):p.get('state'))!==c.hash)return idle('ETAT');
   if(p.has('iss')&&(p.getAll('iss').length!==1||![eu,eu+'/'].includes(p.get('iss'))))return idle('ORIGINE');
   if(['id_token','access_token','refresh_token'].some(k=>p.has(k)))return idle('INATTENDU');
   if(p.has('error')){
@@ -70,5 +76,6 @@ export async function finishTemporary(local,session,query,fragment,request=fetch
   if(p.getAll('code').length!==1||!/^[\x21-\x7E]{1,4096}$/.test(p.get('code')||''))return idle('CODE-ABSENT');
   grant={id,verifier:c.verifier,code:p.get('code'),redirect:callback};
  }catch{return idle('SESSION')}
- return inspectOnce(grant,request,day);
+ const answer=await inspectOnce(grant,request,day,reference!==null);
+ return reference===null?answer:{...answer,indoor:true,reference};
 }

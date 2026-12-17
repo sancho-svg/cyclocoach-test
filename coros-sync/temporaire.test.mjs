@@ -153,3 +153,19 @@ test('R21G changed day fails before exchange',async()=>{
  const r=await finishTemporary(l,s,'?state='+state+'&code=mock','',()=>calls++,Date.now(),'local',true);
  assert.equal(r.status,'ETAT');assert.equal(calls,0);
 });
+test('R21H permission, reference and sport bound to explicit attempt',async()=>{
+ const l=storage(),s=storage();l.setItem(saved,JSON.stringify(record));
+ const {rideSlot}=await import('./temporaire.mjs');
+ const go=(scope,ref)=>startTemporary(l,s,scope,async u=>Response.json(u.endsWith('/mcp')?{resource,authorization_servers:[eu],scopes_supported:['mcp.tools']}:meta),Date.now(),true,'2025-01-01',ref);
+ assert.equal((await go('READ-ONE-FIT','none')).status,'ACCORD');
+ assert.equal((await go('READ-INDOOR-TEST',null)).status,'ACCORD');
+ assert.equal((await go('READ-INDOOR-TEST','bad')).status,'ACCORD');
+ for(const edit of [v=>delete v.reference,v=>v.reference='none']){
+  const ref='c'.repeat(64),start=await go('READ-INDOOR-TEST',ref);
+  assert.ok(!start.url.includes(ref));
+  const savedState=JSON.parse(s.getItem(rideSlot));edit(savedState);s.setItem(rideSlot,JSON.stringify(savedState));
+  const state=new URL(start.url).searchParams.get('state');let requests=0;
+  const result=await finishTemporary(l,s,'?state='+state+'&code=mock','',()=>requests++,Date.now(),'local',true);
+  assert.equal(result.status,'ETAT');assert.equal(requests,0);
+ }
+});

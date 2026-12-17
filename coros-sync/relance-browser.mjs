@@ -8,10 +8,12 @@ import assert from 'node:assert/strict';
 import {eu,home,resource,key} from './prepare.mjs';
 const {chromium}=await import(pathToFileURL(resolve(process.env.CYCLOCOACH_PLAYWRIGHT,'node_modules/playwright/index.mjs')).href);
 import {example} from '../banc-r21a-bilan-coros/fixture.mjs';
+import {example as training} from './indoor-fixture.mjs';
+import {witness} from './relecture.mjs';
 import {paris} from './sortie.mjs';
 const selected=paris(1531065600000);
-const helpers=['fit.mjs','activity.mjs','banc-r4p18/historique/a22v3--a11--fit-bridge.mjs','banc-r21a-bilan-coros/fit-energy.mjs','banc-r21a-bilan-coros/bilan.mjs'];
-const files=['sortie.html','sortie-ui.mjs','sortie.mjs','relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
+const helpers=['banc-r8c2-preuves/evidence.mjs','fit.mjs','activity.mjs','banc-r4p18/historique/a22v3--a11--fit-bridge.mjs','banc-r21a-bilan-coros/fit-energy.mjs','banc-r21a-bilan-coros/bilan.mjs'];
+const files=['interieur.html','interieur-ui.mjs','relecture.mjs','sortie.html','sortie-ui.mjs','sortie.mjs','relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
 const root='/cyclocoach-test/coros-sync/',seen=[];
 let base,browser;
 const server=createServer(async(req,res)=>{
@@ -63,18 +65,19 @@ try{
   }
   if(u===resource){
    const {id,method}=req.postDataJSON();calls.push(method);
-   if(method==='tools/call'&&['single','multiple','broken'].includes(which)){
+   if(method==='tools/call'&&['single','multiple','broken','indoor','uncertain'].includes(which)){
+    const sport=['indoor','uncertain'].includes(which)?201:200;
     const {name,arguments:args}=req.postDataJSON().params;calls[calls.length-1]=name;
     const text=t=>json({jsonrpc:'2.0',id,result:{content:[{type:'text',text:t}]}});
     if(name==='querySportRecords'){
-     if(args.startDate!==selected.replaceAll('-','')||args.endDate!==args.startDate||args.limit!==2||args.sportTypeCodes.join(',')!=='200')faults.push('date');
-     return text('Sport Records ('+(which==='multiple'?2:1)+' records)\n1. Cycling\nTime Window: startTimestamp=1531065600 | endTimestamp=1531067600\nLabelId: 123456789012345678 | SportType: 200');
+     if(args.startDate!==selected.replaceAll('-','')||args.endDate!==args.startDate||args.limit!==2||args.sportTypeCodes.join(',')!==String(sport))faults.push('date');
+     return text('Sport Records ('+(which==='multiple'?2:1)+' records)\n1. Cycling\nTime Window: startTimestamp=1531065600 | endTimestamp=1531067600\nLabelId: 123456789012345678 | SportType: '+sport);
     }
-    if(args.labelId!=='123456789012345678'||args.sportType!==200)faults.push('identifier');
-    if(name==='queryActivitySummary')return text('Workout Time: 0:30:00\nDistance: 10.00 km\nTotal Time: 0:33:20\nCalories: 360 kcal');
+    if(args.labelId!=='123456789012345678'||args.sportType!==sport)faults.push('identifier');
+    if(name==='queryActivitySummary')return text('Workout Time: 0:30:00\nDistance: 10.00 km\nTotal Time: 0:33:20\nCalories: 360 kcal\nTraining Load: 17\nAerobic TE: 1.4\nAnaerobic TE: 0.2');
     if(name==='downloadActivityFitFiles'){
      if(args.limit!==1)faults.push('limit');
-     const blob=which==='broken'?'AAAA':Buffer.from(example()).toString('base64');
+     const blob=which==='broken'?'AAAA':Buffer.from(sport===201?training():example()).toString('base64');
      return json({jsonrpc:'2.0',id,result:{content:[{type:'resource',resource:{blob}}]}});
     }
    }
@@ -82,7 +85,7 @@ try{
    if(method==='notifications/initialized')return route.fulfill({status:202,headers,body:''});
    if(method==='tools/list')return json({jsonrpc:'2.0',id,result:{tools:['querySportRecords','queryActivitySummary','queryEvoLab','downloadActivityFitFiles'].map(name=>({name}))}});
   }
-  if(u===eu+'/oauth2/revoke'){calls.push('revoke');return json({})}
+  if(u===eu+'/oauth2/revoke'){calls.push('revoke');return json({},which==='uncertain'?500:200)}
   faults.push('unexpected');return route.abort();
  });
  await page.goto(base+'relance.html');
@@ -129,5 +132,46 @@ try{
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),line);
   await page.reload();await page.locator('#code:not(:empty)').waitFor();assert.deepEqual(calls,allow);
   console.log('RESULT-UI R21G '+name+' completed without retained FIT or repeated download');
+ }
+ for(const stage of ['indoor','uncertain']){
+  which=stage;calls.length=0;seen.length=0;
+  const ref=await witness(training());
+  await page.goto(base+'interieur.html#'+ref);
+  await page.getByText('Comparaison avec ton archive').waitFor();
+  assert.equal(page.url(),base+'interieur.html');
+  assert.equal(calls.length,0);
+  assert.ok(await page.locator('#go').isDisabled());
+  await page.locator('#day').fill(selected);
+  await page.getByRole('button',{name:'Lire la séance en intérieur'}).click();
+  await page.locator('#response').click();
+  const allow=['resource','issuer','authorize','exchange','initialize','notifications/initialized','tools/list','querySportRecords','queryActivitySummary','downloadActivityFitFiles','revoke'];
+  if(which==='uncertain'){
+   await page.locator('#code:not(:empty)').waitFor();
+   assert.equal(await page.locator('#code').textContent(),'R21H · EU · FIT-VERIFIE · NON-CONFIRME · Q');
+  }else{
+   const next=page.getByRole('button',{name:'Vérifier hors connexion'});
+   await next.waitFor();
+   assert.match(await page.locator('#sport').textContent(),/Charge COROS 17/);
+   await next.click();await page.getByText(/Chrome détecte encore/).waitFor();
+   assert.equal(await page.locator('button:enabled').count(),1);
+   await ctx.setOffline(true);
+   await page.waitForFunction(()=>!navigator.onLine);
+   const count=seen.length;
+   await next.click();await page.locator('#code:not(:empty)').waitFor();
+   const line='R21H · EU · FIT-VERIFIE · REVOCATION-200 · Q · HORS-LIGNE · UNIQUE · ARCHIVE-OK';
+   assert.equal(await page.locator('#code').textContent(),line);
+   assert.equal(seen.length,count);
+   await page.getByRole('button',{name:'Copier le résultat'}).click();await page.getByText('Résultat copié').waitFor();
+   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),line);
+   await ctx.setOffline(false);
+  }
+  assert.equal(await page.evaluate(async()=> (await indexedDB.databases()).filter(x=>x.name.startsWith('cyclocoach-r21h-trial-')).length),0);
+  assert.equal(await page.evaluate(()=>sessionStorage.length),0);
+  assert.equal(await page.evaluate(()=>localStorage.length),1);
+  assert.deepEqual(calls,allow);assert.deepEqual(faults,[]);
+  assert.ok(!JSON.stringify(seen).includes(ref));
+  assert.ok(!JSON.stringify(seen).match(/sample-fixture|state=|code=|error=|fixture-only|123456789012345678/));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  console.log('RESULT-UI R21H '+stage+' OK, one download, no residual trial database');
  }
 }finally{await browser?.close();server.close()}

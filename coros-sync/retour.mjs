@@ -3,14 +3,16 @@ async function processReturn(){
  const query=location.search,fragment=location.hash;
  history.replaceState(null,'',location.pathname);
  if(window.top!==window.self||!isSecureContext||location.origin+location.pathname!=='https://sancho-svg.github.io/cyclocoach-test/coros-sync/retour.html')return {status:'ADRESSE'};
- const {slot,localSlot,rideSlot,finishTemporary}=await import('./temporaire.mjs?v=21g');
+ const {slot,localSlot,rideSlot,finishTemporary}=await import('./temporaire.mjs?v=21h');
  if(sessionStorage.getItem(rideSlot)!==null){
   if(sessionStorage.getItem(slot)!==null||sessionStorage.getItem(localSlot)!==null){
    for(const k of [slot,localSlot,rideSlot])sessionStorage.removeItem(k);
    return {ride:true,status:'SESSIONS',cleanup:'SANS-ECHANGE'};
   }
+  let indoor=false;
+  try{indoor=Object.hasOwn(JSON.parse(sessionStorage.getItem(rideSlot)),'reference')}catch{}
   const mode=document.documentElement.dataset.local==='r21f2'?'local':'direct';
-  return {...await finishTemporary(localStorage,sessionStorage,query,fragment,fetch,Date.now(),mode,true),ride:true,channel:query&&fragment?'MIXTE':query?'Q':fragment?'F':'VIDE'};
+  return {...await finishTemporary(localStorage,sessionStorage,query,fragment,fetch,Date.now(),mode,true),ride:true,indoor,channel:query&&fragment?'MIXTE':query?'Q':fragment?'F':'VIDE'};
  }
  if(sessionStorage.getItem(localSlot)!==null){
   const mode=document.documentElement.dataset.local==='r21f2'?'local':'direct';
@@ -46,10 +48,52 @@ if(r.ride){
   window.addEventListener('pagehide',()=>{info.textContent='';info.hidden=true},{once:true});
  }
 }
-const line=(r.ride?'R21G':r.legacy?'R21E':r.v2?'R21F2':'R21F')+' · EU · '+r.status+(r.cleanup?' · '+r.cleanup:'')+(r.channel?' · '+r.channel:'');
-el('code').textContent=line;el('go').disabled=false;el('go').textContent='Copier le résultat';
-el('after').textContent='Colle uniquement la ligne verte dans la conversation.';
-el('go').onclick=async()=>{
- try{await navigator.clipboard.writeText(line);el('go').disabled=true;el('go').textContent='Résultat copié'}
- catch{el('after').textContent='Appui long sur la ligne verte pour la copier.'}
-};
+function finish(line){
+ el('code').textContent=line;el('go').disabled=false;el('go').textContent='Copier le résultat';
+ el('after').textContent='Colle uniquement la ligne verte dans la conversation.';
+ el('go').onclick=async()=>{
+  try{await navigator.clipboard.writeText(line);el('go').disabled=true;el('go').textContent='Résultat copié'}
+  catch{el('after').textContent='Appui long sur la ligne verte pour la copier.'}
+ };
+}
+const line=(r.indoor?'R21H':r.ride?'R21G':r.legacy?'R21E':r.v2?'R21F2':'R21F')+' · EU · '+r.status+(r.cleanup?' · '+r.cleanup:'')+(r.channel?' · '+r.channel:'');
+if(!r.indoor||!r.candidate)finish(line);
+else{
+ try{
+  const {offlineCheck}=await import('./relecture.mjs');
+  const btn=el('go'),d=r.candidate;
+  const more=[d.load!=null?'Charge COROS '+d.load:null,d.aerobic!=null?'Effet aérobie '+d.aerobic.toLocaleString('fr-FR'):null,
+   d.anaerobic!=null?'Effet anaérobie '+d.anaerobic.toLocaleString('fr-FR'):null].filter(Boolean);
+  if(more.length)el('sport').textContent+=' · '+more.join(' · ');
+  el('heading').textContent='Coupe Internet maintenant';
+  el('guide').textContent='Le FIT et le résumé concordent. '+label+' Désactive le Wi-Fi et les données mobiles sans fermer cet onglet.';
+  el('after').textContent='Lance le contrôle quand tu as coupé Internet. Il crée puis supprime une copie chiffrée de test dans Chrome. Ton historique reste intact.';
+  btn.textContent='Vérifier hors connexion';btn.disabled=false;
+  let left=false;
+  window.addEventListener('pagehide',()=>{left=true;d.buf=null;r.candidate=null;btn.disabled=true;btn.onclick=null},{once:true});
+  window.addEventListener('pageshow',e=>{if(e.persisted&&left)finish(line+' · INTERROMPU')});
+  btn.onclick=async()=>{
+   if(navigator.onLine){
+    el('after').textContent='Chrome détecte encore Internet. Vérifie le Wi-Fi et les données mobiles, puis réessaie. Si cela persiste, indique « réseau détecté » sans relancer COROS.';return;
+   }
+   btn.disabled=true;btn.textContent='Relecture en cours…';
+   el('heading').textContent='Vérification locale';
+   el('guide').textContent='Garde cet onglet ouvert. Aucune nouvelle demande à COROS.';
+   el('after').textContent='Patiente quelques secondes.';
+   let changed=false;
+   const mark=()=>{changed=true};window.addEventListener('online',mark);
+   let outcome;
+   try{outcome=await offlineCheck(d,r.reference)}catch{outcome='LOCAL-ECHEC'}
+   finally{window.removeEventListener('online',mark);d.buf=null;r.candidate=null}
+   if(left)return;
+   const offline=!changed&&!navigator.onLine,ok=outcome.startsWith('UNIQUE');
+   el('heading').textContent=ok?'Une seule séance comptée':'Contrôle à vérifier';
+   const comparison=outcome.endsWith('ARCHIVE-OK')?'Les relevés contrôlés concordent avec ton archive.':
+    outcome.endsWith('ECART')?'Écart avec la référence. Aucune fusion.':'Comparaison avec l’archive non confirmée.';
+   el('guide').textContent=(ok?'Le deuxième import local a été refusé. Copie de test supprimée. '+comparison:
+    outcome==='NETTOYAGE-A-VERIFIER'?'Suppression de la copie chiffrée non confirmée.':'Relecture non confirmée. Ne relance pas le test.')+
+    (offline?'':' Connexion détectée pendant le contrôle.')+' Tu peux réactiver Internet.';
+   finish(line+' · '+(offline?'HORS-LIGNE':'RESEAU')+' · '+outcome);
+  };
+ }catch{r.candidate=null;finish(line+' · MODULE-INDISPONIBLE')}
+}
