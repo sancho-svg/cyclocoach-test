@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {eu,key,resource,callback} from './prepare.mjs';
-import {startTemporary,finishTemporary,slot} from './temporaire.mjs';
+import {startTemporary,finishTemporary,slot,localSlot} from './temporaire.mjs';
 import {createHash} from 'node:crypto';
 function storage(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k),m}}
 const meta={issuer:eu,registration_endpoint:eu+'/connect/register',authorization_endpoint:eu+'/oauth2/authorize',
@@ -10,7 +10,7 @@ const meta={issuer:eu,registration_endpoint:eu+'/connect/register',authorization
  scopes_supported:['mcp.tools','openid'],revocation_endpoint_auth_methods_supported:['none']};
 const saved=key+'.replacement.v2',record={candidate:'public-fixture',bits:'111100-',http:201,status:'ECART'};
 const fixture={access_token:'test-value',token_type:'Bearer',scope:'mcp.tools'};
-async function flow({token=fixture,fail=false,serverError=false,revokeStatus=200,loop=false,sse=false,allow=true,revocation=true,grantError=false,unknown=false}={}){
+async function flow({v2=false,token=fixture,fail=false,serverError=false,revokeStatus=200,loop=false,sse=false,allow=true,revocation=true,grantError=false,unknown=false}={}){
  const l=storage(),s=storage();l.setItem(saved,JSON.stringify(record));const calls=[],retired=[];
  let auth;
  const mock=async(u,o)=>{
@@ -18,7 +18,7 @@ async function flow({token=fixture,fail=false,serverError=false,revokeStatus=200
   if(u===eu+'/.well-known/oauth-protected-resource/mcp')return Response.json({resource,authorization_servers:[eu],scopes_supported:['mcp.tools']});
   if(u===eu+'/.well-known/oauth-authorization-server')return Response.json({...meta,revocation_endpoint_auth_methods_supported:revocation?['none']:[]});
   if(u===eu+'/oauth2/token'){
-   calls.push('exchange');assert.equal(s.getItem(slot),null);
+   calls.push('exchange');assert.equal(s.getItem(slot),null);assert.equal(s.getItem(localSlot),null);
    assert.equal(o.body.get('code'),'fake-code');assert.equal(o.body.get('client_id'),record.candidate);
    assert.equal(o.body.get('redirect_uri'),callback);assert.equal(o.body.get('resource'),resource);
    assert.equal(createHash('sha256').update(o.body.get('code_verifier')).digest('base64url'),auth.get('code_challenge'));
@@ -42,10 +42,10 @@ async function flow({token=fixture,fail=false,serverError=false,revokeStatus=200
   const reply={jsonrpc:'2.0',id,result};
   return sse?new Response(':ping\r\n\r\nevent: message\r\ndata: '+JSON.stringify(reply)+'\r\n\r\n',{headers:{'Content-Type':'text/event-stream'}}):Response.json(reply);
  };
- const start=await startTemporary(l,s,allow,mock,1000);
+ const start=await startTemporary(l,s,allow,mock,1000,v2);
  if(!start.url)return {start,calls,s};
  auth=new URL(start.url).searchParams;
- const finish=(str,query='',time=1500)=>finishTemporary(l,s,query,str??'#state='+auth.get('state')+'&code=fake-code',mock,time);
+ const finish=(str,query='',time=1500,mode=v2?'local':null)=>finishTemporary(l,s,query,str??'#state='+auth.get('state')+'&code=fake-code',mock,time,mode);
  return {start,auth,finish,calls,retired,l,s,state:auth.get('state')};
 }
 test('consent required and public revocation advertised',async()=>{
@@ -101,4 +101,37 @@ test('uncertain or refused exchange no retries',async()=>{
   const f=await flow(o);assert.equal((await f.finish()).status,o.unknown?'ECHANGE-INCERTAIN':'ECHANGE-400');
   assert.equal((await f.finish()).status,'SESSION');assert.deepEqual(f.calls,['exchange']);
  }
+});
+test('F2 standard code response in locally handled query, one exchange only',async()=>{
+ const f=await flow({v2:true});assert.equal(f.auth.has('response_mode'),false);
+ const query='?state='+f.state+'&code=fake-code';
+ assert.equal((await f.finish('',query)).status,'CATALOGUE-1111');
+ assert.equal((await f.finish('',query)).status,'SESSION');
+ assert.deepEqual(f.retired,['access_token']);
+});
+test('F2 fragment still supported',async()=>{
+ const f=await flow({v2:true});assert.equal((await f.finish()).status,'CATALOGUE-1111');
+});
+test('F2 no query exchange on an uncontrolled callback',async()=>{
+ const f=await flow({v2:true});
+ assert.equal((await f.finish('','?state='+f.state+'&code=fake-code',1500,'direct')).status,'PROTECTION');
+ assert.equal(f.calls.length,0);
+});
+test('F2 refusal with empty code',async()=>{
+ const f=await flow({v2:true});assert.equal((await f.finish('','?state='+f.state+'&code=&error=access_denied')).status,'REFUS');
+ assert.equal(f.calls.length,0);
+});
+test('F2 no mixing, overflow or empty input',async()=>{
+ for(const [fragment,query,why] of [['','','VIDE'],['#state=x','?code=x','DEUX-FORMATS'],['','?'+'x'.repeat(8192),'TROP-LONG']]){
+  const f=await flow({v2:true});
+  assert.equal((await f.finish(fragment,query)).status,why);assert.equal(f.calls.length,0);
+ }
+});
+test('F2 state, duplicate, error, issuer, expiry and scope controls remain active',async()=>{
+ for(const suffix of ['&state=x','&code=duplicate','&error=access_denied','&iss=https://invalid.example/','&scope=openid','&access_token=dummy','&error_description=private']){
+  const f=await flow({v2:true});assert.equal((await f.finish('','?code=fake-code&state='+f.state+suffix)).cleanup,'SANS-ECHANGE');
+  assert.equal(f.calls.length,0);
+ }
+ const f=await flow({v2:true});assert.equal((await f.finish('','?code=fake-code&state='+f.state,601001)).status,'EXPIRE');
+ assert.equal(f.calls.length,0);
 });
