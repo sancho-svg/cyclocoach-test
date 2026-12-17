@@ -20,7 +20,11 @@ R21D donnait REPONSE après un HTTP 200 ou 201, du JSON lisible et un identifian
 
 Le diagnostic contient le statut, le code HTTP et sept indicateurs dans l’ordre suivant. Présence d’un identifiant exploitable, absence de secret client, méthode publique, adresse de retour, permission, type de flux, type de réponse. 1 signifie conforme, 0 écart, et un tiret indique un champ absent. Les identifiants candidats non confirmés sont isolés du chemin de connexion. En l’absence d’identifiant, en cas de secret ou de réponse ambigüe, le diagnostic interdit toute validation automatique. Aucun compte n’est connecté, aucun jeton n’est demandé. La copie du diagnostic ne contient ni identifiant ni réponse brute.
 
-## R21E — Vérification du refus, sans jeton
+## R21E — Essai fermé
+
+La page controle.html est désormais statique, sans bouton ni script. L’ancien module de démarrage est désactivé dans le navigateur. Les essais locaux utilisent uniquement le transport fictif fourni. La page de retour conserve le nettoyage des paramètres pour les retours déjà en cours. Aucun changement de permission côté fournisseur ne découle de la fermeture du test.
+
+### Historique du contrôle de refus, sans jeton
 
 La page controle.html accepte uniquement la configuration observée avec R21D2, statut ECART, HTTP 201 et sept indicateurs 111100-. L’identifiant candidat n’est jamais promu au statut validé. Deux champs différents et un champ absent dans la réponse d’inscription empêchent de déduire les droits réels. Le test ouvre le site officiel européen sur action volontaire pour observer l’écran d’autorisation puis refuser. Si un mot de passe est demandé, revenir en arrière. Ne partager que la ligne R21E.
 

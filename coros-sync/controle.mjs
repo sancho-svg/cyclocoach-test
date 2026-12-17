@@ -15,7 +15,9 @@ export function eligible(storage){
  }catch{return null}
 }
 
-export async function begin(local,session,explicit,request=fetch,now=Date.now()){
+// R21E is retired. Keep fixture coverage without allowing browser initiation.
+export async function begin(local,session,explicit,request,now=Date.now()){
+ if(typeof window!=='undefined'||typeof request!=='function')return {status:'TERMINE'};
  if(explicit!==true)return {status:'ANNULE'};
  const id=eligible(local);
  if(!id)return {status:'CONTEXTE'};

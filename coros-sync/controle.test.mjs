@@ -70,3 +70,15 @@ test('network failure is closed and does not store a session',async()=>{
  const [l,s]=pair();assert.equal((await begin(l,s,true,async()=>{throw Error('offline')})).status,'DOCUMENTS');
  assert.equal(s.m.size,0);assert.equal(l.getItem(saved),JSON.stringify(record));
 });
+
+test('retired R21E cannot start with default browser transport',async()=>{
+ const [l,s]=pair();
+ assert.deepEqual(await begin(l,s,true),{status:'TERMINE'});
+ assert.equal(s.m.size,0);
+});
+test('retired page has no script, active control, network or form',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const page=await readFile(new URL('./controle.html',import.meta.url),'utf8');
+ assert.doesNotMatch(page,/<(script|form|iframe|a|button|input|img|link)\b/i);
+ assert.match(page,/connect-src 'none'/);assert.match(page,/script-src 'none'/);
+});

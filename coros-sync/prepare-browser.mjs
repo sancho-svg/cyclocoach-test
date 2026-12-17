@@ -29,16 +29,6 @@ try{
     code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:['none'],
     response_types_supported:['code'],grant_types_supported:['authorization_code'],scopes_supported:['mcp.tools']});
   }
-  if(url.startsWith(eu+'/oauth2/authorize?')){
-   const p=new URL(url).searchParams;
-   if(p.get('scope')!=='mcp.tools'||p.get('redirect_uri')!==home+'retour.html'||p.get('response_mode')!=='fragment'||req.method()!=='GET')errors.push('auth');
-   // Playwright routes only the first URL of a HTTP redirect chain.
-   // Serve a synthetic provider page and use a separate browser navigation so
-   // the callback also comes from this checkout, never from a previous deployment.
-   const back=home+'retour.html#error=access_denied&state='+encodeURIComponent(p.get('state'));
-   const body='<html><body><a id="refuse" href="'+back+'">Refuser</a></body></html>';
-   return r.fulfill({status:200,contentType:'text/html',body});
-  }
   if(url===eu+'/connect/register'&&req.method()==='POST'){
    attempts++;
    assert.deepEqual(req.postDataJSON(),application);
@@ -82,9 +72,21 @@ try{
  console.log('RESULT-UI R21D2 opt-in, partial receipt, safe clipboard, reload, missing context OK');
  await page.evaluate(()=>localStorage.setItem('cyclocoach.coros.eu.client.v1.replacement.v2',
   JSON.stringify({candidate:'public-fixture',bits:'111100-',http:201,status:'ECART'})));
+ const previousReads=getCount;
  await page.goto(home+'controle.html');
- await page.getByRole('button',{name:'Ouvrir COROS pour le test'}).click();
- await page.locator('#refuse').click();
+ await page.getByText('Essai terminé',{exact:true}).waitFor();
+ assert.equal(await page.locator('button,form,a,script').count(),0);
+ await page.reload();assert.equal(previousReads,getCount);assert.equal(attempts,3);
+ assert.deepEqual(errors,[]);
+ console.log('RESULT-UI R21E retired, no active controls or provider requests');
+ // Exercise already-returning callbacks with synthetic state only.
+ const state='a'.repeat(43);
+ await page.evaluate(async state=>{
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(state));
+  const digest=btoa(String.fromCharCode(...new Uint8Array(hash))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+  sessionStorage.setItem('cyclocoach.coros.eu.client.v1.r21e.denial',JSON.stringify({created:Date.now(),digest}));
+ },state);
+ await page.goto(home+'retour.html#error=access_denied&state='+state);
  await page.locator('#code:not(:empty)').waitFor();
  assert.equal(await page.locator('#code').textContent(),'R21E · EU · REFUS');
  assert.equal(page.url(),home+'retour.html');
