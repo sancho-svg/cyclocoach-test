@@ -36,6 +36,9 @@ jobs:
       - name: Vérifier R16Y, intégrité des analyses réutilisées
         run: node --input-type=module -e "import {runTests} from './banc-r16y-integrite-reutilisation/tests.mjs'; const r=await runTests(); console.log(JSON.stringify(r)); if(r.total!==8||r.passed!==8) process.exit(1);"
 
+      - name: Vérifier R19C, profil routier par exclusion et exception piste cyclable
+        run: python3 banc-r19c-revetements/tests.py
+
       - name: Vérifier R19B, audit topologique PBF sur données fictives
         run: python3 banc-r19b-osm-local/tests.py
 
