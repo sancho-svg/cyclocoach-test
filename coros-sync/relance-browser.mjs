@@ -7,11 +7,21 @@ import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 import {eu,home,resource,key} from './prepare.mjs';
 const {chromium}=await import(pathToFileURL(resolve(process.env.CYCLOCOACH_PLAYWRIGHT,'node_modules/playwright/index.mjs')).href);
-const files=['relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
+import {example} from '../banc-r21a-bilan-coros/fixture.mjs';
+import {paris} from './sortie.mjs';
+const selected=paris(1531065600000);
+const helpers=['fit.mjs','activity.mjs','banc-r4p18/historique/a22v3--a11--fit-bridge.mjs','banc-r21a-bilan-coros/fit-energy.mjs','banc-r21a-bilan-coros/bilan.mjs'];
+const files=['sortie.html','sortie-ui.mjs','sortie.mjs','relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
 const root='/cyclocoach-test/coros-sync/',seen=[];
 let base,browser;
 const server=createServer(async(req,res)=>{
- const f=req.url.split('?')[0].slice(root.length);
+ const path=req.url.split('?')[0];
+ if(helpers.some(h=>path==='/cyclocoach-test/'+h)){
+  seen.push([req.url,req.headers.referer??'']);
+  res.writeHead(200,{'Content-Type':'text/javascript'});
+  res.end(await readFile(new URL('../'+path.slice('/cyclocoach-test/'.length),import.meta.url)));return;
+ }
+ const f=path.slice(root.length);
  if(!req.url.startsWith(root)||!files.includes(f)){res.writeHead(404);res.end();return}
  seen.push([req.url,req.headers.referer??'']);
  const source=(await readFile(new URL('./'+f,import.meta.url),'utf8')).replaceAll(home,base);
@@ -53,6 +63,21 @@ try{
   }
   if(u===resource){
    const {id,method}=req.postDataJSON();calls.push(method);
+   if(method==='tools/call'&&['single','multiple','broken'].includes(which)){
+    const {name,arguments:args}=req.postDataJSON().params;calls[calls.length-1]=name;
+    const text=t=>json({jsonrpc:'2.0',id,result:{content:[{type:'text',text:t}]}});
+    if(name==='querySportRecords'){
+     if(args.startDate!==selected.replaceAll('-','')||args.endDate!==args.startDate||args.limit!==2||args.sportTypeCodes.join(',')!=='200')faults.push('date');
+     return text('Sport Records ('+(which==='multiple'?2:1)+' records)\n1. Cycling\nTime Window: startTimestamp=1531065600 | endTimestamp=1531067600\nLabelId: 123456789012345678 | SportType: 200');
+    }
+    if(args.labelId!=='123456789012345678'||args.sportType!==200)faults.push('identifier');
+    if(name==='queryActivitySummary')return text('Workout Time: 0:30:00\nDistance: 10.00 km\nTotal Time: 0:33:20\nCalories: 360 kcal');
+    if(name==='downloadActivityFitFiles'){
+     if(args.limit!==1)faults.push('limit');
+     const blob=which==='broken'?'AAAA':Buffer.from(example()).toString('base64');
+     return json({jsonrpc:'2.0',id,result:{content:[{type:'resource',resource:{blob}}]}});
+    }
+   }
    if(method==='initialize')return json({jsonrpc:'2.0',id,result:{protocolVersion:'2025-06-18'}});
    if(method==='notifications/initialized')return route.fulfill({status:202,headers,body:''});
    if(method==='tools/list')return json({jsonrpc:'2.0',id,result:{tools:['querySportRecords','queryActivitySummary','queryEvoLab','downloadActivityFitFiles'].map(name=>({name}))}});
@@ -81,5 +106,28 @@ try{
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'R21F2 · EU · '+expected);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   console.log('RESULT-UI R21F2 '+name+' OK, clean callback request');
+ }
+ for(const [name,expected] of [['single','FIT-VERIFIE'],['multiple','PLUSIEURS'],['broken','INTEGRITE-ECHEC']]){
+  which=name;calls.length=0;seen.length=0;
+  await page.goto(base+'sortie.html');
+  assert.equal(calls.length,0);
+  await page.locator('#day').fill(selected);
+  await page.getByRole('button',{name:'Lire la sortie et son FIT'}).click();
+  await page.locator('#response').click();await page.locator('#code:not(:empty)').waitFor();
+  const line='R21G · EU · '+expected+' · REVOCATION-200 · Q';
+  assert.equal(await page.locator('#code').textContent(),line);
+  assert.equal(await page.evaluate(()=>sessionStorage.length),0);
+  assert.equal(await page.evaluate(()=>localStorage.length),1);
+  assert.equal(page.url(),base+'retour.html');
+  if(name==='single')assert.match(await page.locator('#sport').textContent(),/360 kcal/);
+  else assert.ok(await page.locator('#sport').isHidden());
+  const allow=['resource','issuer','authorize','exchange','initialize','notifications/initialized','tools/list','querySportRecords'];
+  if(which!=='multiple')allow.push('queryActivitySummary','downloadActivityFitFiles');
+  allow.push('revoke');assert.deepEqual(calls,allow);assert.deepEqual(faults,[]);
+  assert.ok(!JSON.stringify(seen).match(/sample-fixture|state=|code=|error=|fixture-only|123456789012345678/));
+  await page.getByRole('button',{name:'Copier le résultat'}).click();await page.getByText('Résultat copié').waitFor();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),line);
+  await page.reload();await page.locator('#code:not(:empty)').waitFor();assert.deepEqual(calls,allow);
+  console.log('RESULT-UI R21G '+name+' completed without retained FIT or repeated download');
  }
 }finally{await browser?.close();server.close()}

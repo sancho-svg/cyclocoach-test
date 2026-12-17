@@ -1,4 +1,4 @@
-// R21F. Closed protocol: initialize and list tool descriptions. No invocation,
+// R21F lists descriptions only. R21G separately allows a single selected FIT read. No
 // credentials on disk, refresh, automatic reauthorization or change to a workout.
 import {eu,resource,boundedJson} from './prepare.mjs';
 const methods=['querySportRecords','queryActivitySummary','downloadActivityFitFiles','queryEvoLab'];
@@ -10,9 +10,9 @@ function form(fetcher,url,data,timeout){
   'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body:new URLSearchParams(data)});
 }
 function isMessage(j,id){return j?.jsonrpc==='2.0'&&j.id===id&&!j.error&&j.result&&typeof j.result==='object'}
-async function message(r,id){
+async function message(r,id,max=1024*1024){
  const type=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
- const max=1024*1024;
+
  if(type==='application/json'){
   const j=await boundedJson(r,max);
   if(isMessage(j,id))return j.result;
@@ -39,9 +39,9 @@ async function message(r,id){
  }
  throw Error('format');
 }
-async function catalogue(bearer,request){
+async function catalogue(bearer,request,rideDay){
  let version=null,session=null;
- const timeout=AbortSignal.timeout(25000);
+ const timeout=AbortSignal.timeout(rideDay?55000:25000);
  async function send(entry){
   const headers={'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:'Bearer '+bearer};
   if(version)headers['MCP-Protocol-Version']=version;
@@ -53,7 +53,7 @@ async function catalogue(bearer,request){
    session=r.headers.get('Mcp-Session-Id');
    if(session&&!safeToken(session))return null;
   }
-  return message(r,entry.id);
+  return message(r,entry.id,entry.params?.name==='downloadActivityFitFiles'?12*1024*1024:1024*1024);
  }
  const init=await send({method:'initialize',id:1,params:{protocolVersion:'2025-06-18',capabilities:{},
    clientInfo:{name:'CycloCoach AI',version:'R21F'}}});
@@ -67,7 +67,16 @@ async function catalogue(bearer,request){
   if(!Array.isArray(result?.tools)||result.tools.length>500)return 'LISTE';
   for(const tool of result.tools)if(methods.includes(tool?.name))found.add(tool.name);
   cursor=result.nextCursor;
-  if(cursor==null||cursor==='')return 'CATALOGUE-'+methods.map(m=>found.has(m)?'1':'0').join('');
+  if(cursor==null||cursor===''){
+   if(!rideDay)return 'CATALOGUE-'+methods.map(m=>found.has(m)?'1':'0').join('');
+   if(!methods.slice(0,3).every(m=>found.has(m)))return 'FONCTIONS-ABSENTES';
+   const {oneRide}=await import('./sortie.mjs');
+   let count=0;
+   return oneRide(rideDay,(name,args)=>{
+    if(count>=3||name!==methods[count])throw Error('method');
+    return send({method:'tools/call',id:10+count++,params:{name,arguments:args}});
+   });
+  }
   if(!safeToken(cursor)||cursors.has(cursor))return 'PAGES';
   cursors.add(cursor);
  }
@@ -80,7 +89,7 @@ async function retire(request,client,token,hint){
   return response.status===200;
  }catch{return false}
 }
-export async function inspectOnce(authorization,request=fetch){
+export async function inspectOnce(authorization,request=fetch,rideDay=null){
  const {id,redirect,verifier,code}=authorization;
  let t,access,refresh;
  try{
@@ -93,13 +102,15 @@ export async function inspectOnce(authorization,request=fetch){
   t=await boundedJson(response);
   access=t?.access_token;refresh=t?.refresh_token;
  }catch{return {status:'ECHANGE-INCERTAIN',cleanup:'NON-CONFIRME'}}
- let status='PORTEE',cleanup='NON-CONFIRME';
+ let display=null,status='PORTEE',cleanup='NON-CONFIRME';
  try{
   // OAuth permits omission of scope for an unchanged grant. Stop on any
   // explicit addition and on issuance of an unexpected refresh or ID token.
   if(!safeToken(access)||typeof t.token_type!=='string'||t.token_type.toLowerCase()!=='bearer')status='FORMAT-JETON';
   else if((t.scope===undefined||t.scope==='mcp.tools')&&!refresh&&!t.id_token){
-   status=await catalogue(access,request);
+   const answer=await catalogue(access,request,rideDay);
+   if(typeof answer==='string')status=answer;
+   else{status=answer.status;display=answer.display??null}
   }
  }catch{status='LECTURE-ECHEC'}
  finally{
@@ -108,5 +119,5 @@ export async function inspectOnce(authorization,request=fetch){
   if(a&&b)cleanup='REVOCATION-200';
   access=refresh=t=null;
  }
- return {status,cleanup};
+ return display?{status,cleanup,display}:{status,cleanup};
 }

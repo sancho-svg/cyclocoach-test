@@ -135,3 +135,21 @@ test('F2 state, duplicate, error, issuer, expiry and scope controls remain activ
  const f=await flow({v2:true});assert.equal((await f.finish('','?code=fake-code&state='+f.state,601001)).status,'EXPIRE');
  assert.equal(f.calls.length,0);
 });
+test('R21G rejects ordinary catalogue consent and future dates before a request',async()=>{
+ const l=storage(),s=storage();l.setItem(saved,JSON.stringify(record));
+ for(const [permission,day] of [[true,'2025-01-01'],['READ-ONE-FIT','2099-12-30']]){
+  let count=0;
+  const r=await startTemporary(l,s,permission,()=>{count++},Date.now(),true,day);
+  assert.equal(r.status,'ACCORD');assert.equal(count,0);
+ }
+});
+test('R21G changed day fails before exchange',async()=>{
+ const l=storage(),s=storage();l.setItem(saved,JSON.stringify(record));
+ const {rideSlot}=await import('./temporaire.mjs');
+ const start=await startTemporary(l,s,'READ-ONE-FIT',async u=>Response.json(u.endsWith('/mcp')?{resource,authorization_servers:[eu],scopes_supported:['mcp.tools']}:meta),Date.now(),true,'2025-01-01');
+ const state=new URL(start.url).searchParams.get('state');
+ const recordSaved=JSON.parse(s.getItem(rideSlot));recordSaved.day='2025-01-02';s.setItem(rideSlot,JSON.stringify(recordSaved));
+ let calls=0;
+ const r=await finishTemporary(l,s,'?state='+state+'&code=mock','',()=>calls++,Date.now(),'local',true);
+ assert.equal(r.status,'ETAT');assert.equal(calls,0);
+});
