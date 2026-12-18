@@ -309,6 +309,11 @@ try{
  await page.getByRole('button',{name:'Préparer le test'}).click();
  await page.locator('#code:not(:empty), #go:enabled').first().waitFor({timeoutMs:20000});
  assert.equal(await page.locator('#go').textContent(),'Tester hors connexion',await page.locator('#code').textContent());
+ // Browser background update checks can bypass the simulated offline flag.
+ // Stop the origin itself so no asset can be obtained over HTTP.
+ const stopped=new Promise((ok,no)=>server.close(err=>err?no(err):ok()));
+ server.closeAllConnections();await stopped;
+ assert.equal(server.listening,false);
  await ctx.setOffline(true);
  await page.waitForFunction(()=>!navigator.onLine);
  const seenBefore=seen.length;
@@ -342,4 +347,4 @@ try{
  assert.equal(seen.length,seenBefore);
  assert.deepEqual(calls,beforeOffline);
  console.log('RESULT-UI R21M damaged local backup refused offline, no network OK');
-}finally{await browser?.close();server.close()}
+}finally{await browser?.close();if(server.listening)server.close()}

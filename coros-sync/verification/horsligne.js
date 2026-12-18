@@ -30,7 +30,7 @@ self.addEventListener('fetch',e=>{
  e.respondWith((async()=>{
   const r=await (await caches.open(cacheName)).match(url);
   if(await valid(r?.clone(),allowed.get(url)))return r;
-  return fetch(e.request);
+  return new Response('Cache non vérifié. Réactive Internet et prépare à nouveau cette page.',{status:503,headers:{'Content-Type':'text/plain;charset=utf-8'}});
  })());
 });
 self.addEventListener('message',e=>{
