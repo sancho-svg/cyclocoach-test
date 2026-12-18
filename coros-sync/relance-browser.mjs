@@ -10,10 +10,11 @@ const {chromium}=await import(pathToFileURL(resolve(process.env.CYCLOCOACH_PLAYW
 import {example} from '../banc-r21a-bilan-coros/fixture.mjs';
 import {example as training} from './indoor-fixture.mjs';
 import {witness} from './relecture.mjs';
+import {week} from './semaine.mjs';
 import {paris} from './sortie.mjs';
 const selected=paris(1531065600000);
-const helpers=['banc-r8c2-preuves/evidence.mjs','fit.mjs','activity.mjs','banc-r4p18/historique/a22v3--a11--fit-bridge.mjs','banc-r21a-bilan-coros/fit-energy.mjs','banc-r21a-bilan-coros/bilan.mjs'];
-const files=['interieur.html','interieur-ui.mjs','relecture.mjs','sortie.html','sortie-ui.mjs','sortie.mjs','relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
+const helpers=['banc-r8f2-stockage/storage.mjs','banc-r9j-collection/collection.mjs','banc-r8c2-preuves/sources.mjs','banc-r8b-sources/zip.mjs','banc-r8a-inventaire/inventory.mjs','banc-r4p18/historique/a22v3--historique--fit.mjs','banc-r4p18/historique/a22v3--historique--activity.mjs','banc-r8c2-preuves/evidence.mjs','fit.mjs','activity.mjs','banc-r4p18/historique/a22v3--a11--fit-bridge.mjs','banc-r21a-bilan-coros/fit-energy.mjs','banc-r21a-bilan-coros/bilan.mjs'];
+const files=['semaine.html','semaine-ui.mjs','semaine.mjs','semaine-local.mjs','semaine-resultat.mjs','interieur.html','interieur-ui.mjs','relecture.mjs','sortie.html','sortie-ui.mjs','sortie.mjs','relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
 const root='/cyclocoach-test/coros-sync/',seen=[];
 let base,browser;
 const server=createServer(async(req,res)=>{
@@ -35,6 +36,7 @@ base='http://127.0.0.1:'+server.address().port+root;
 try{
  browser=await chromium.launch({headless:true});
  const ctx=await browser.newContext({viewport:{width:320,height:680},permissions:['clipboard-read','clipboard-write']});
+ const recent=Math.floor(Date.now()/1000)-86400;
  let which='query';const calls=[],faults=[];
  const page=await ctx.newPage();page.setDefaultTimeout(7500);
  page.on('pageerror',()=>faults.push('script'));
@@ -65,6 +67,14 @@ try{
   }
   if(u===resource){
    const {id,method}=req.postDataJSON();calls.push(method);
+   if(method==='tools/call'&&which.startsWith('week')){
+    const {name,arguments:args}=req.postDataJSON().params;calls[calls.length-1]=name;
+    const {first,last}=week(Date.now());
+    if(name!=='querySportRecords'||args.startDate!==first.replaceAll('-','')||args.endDate!==last.replaceAll('-','')||
+     args.sportTypeCodes.join(',')!=='200,201'||args.limit!==20)faults.push('scope');
+    const text='Sport Records (1 records)\n1. Cycling — Unshared Location\nTime Window: startTimestamp='+recent+' | endTimestamp='+(recent+1200)+'\nLabelId: 123456789012345678 | SportType: 200';
+    return json({jsonrpc:'2.0',id,result:{content:[{type:'text',text}]}});
+   }
    if(method==='tools/call'&&['single','multiple','broken','indoor','uncertain'].includes(which)){
     const sport=['indoor','uncertain'].includes(which)?201:200;
     const {name,arguments:args}=req.postDataJSON().params;calls[calls.length-1]=name;
@@ -173,5 +183,45 @@ try{
   assert.ok(!JSON.stringify(seen).match(/sample-fixture|state=|code=|error=|fixture-only|123456789012345678/));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   console.log('RESULT-UI R21H '+stage+' OK, one download, no residual trial database');
+ }
+ for(const [name,expected] of [['week-none','INDEX-ABSENT'],['week-seed','INDEX-OK'],['week-corrupt','INDEX-A-VERIFIER']]){
+  which=name;calls.length=0;seen.length=0;
+  await page.goto(base+'semaine.html');
+  if(name==='week-seed')await page.evaluate(async stamp=>{
+   const storage=await import('../banc-r8f2-stockage/storage.mjs');
+   const id='a'.repeat(64),plan={schema:'R8D-migration-plan-v1',planReviewable:true,reservations:0,overlappingEntries:0,
+    unqualifiedIntervals:0,legacyOnly:0,plannedActivityEntries:1,typeCounts:{unknown:0,road:1,indoor:0,virtual:0},
+    originalFilesRepresented:1,corosFiles:1,legacyFiles:0,paired:0,additionalCoros:1};
+   const manifest={schema:'R8F-private-manifest-v1',plan,
+    settingsAudit:{schema:'R8E-settings-audit-v1',settingsValuesValidated:true,invalid:0,unknown:0,duplicates:0,valid:0},
+    activities:[{id,primary:{id,source:'coros'},alternate:null,kind:'road',reviewKey:JSON.stringify([stamp-631065600,1200000,1200000,440000,2,7,'road'])}]};
+   const bundle=await storage.seal(new Blob(['demo']),new Blob(['mock']),manifest);
+   const db=await storage.openDB();try{await storage.addCandidate(db,bundle)}finally{db.close()}
+  },recent);
+  if(name==='week-corrupt')await page.evaluate(async()=>{
+   const storage=await import('../banc-r8f2-stockage/storage.mjs');
+   const db=await storage.openDB();try{
+    const b=await storage.readCandidate(db);
+    await new Promise((ok,no)=>{const t=db.transaction('archive','readwrite');t.objectStore('archive').put({...b,indexHash:'b'.repeat(64)},'candidate');t.oncomplete=ok;t.onabort=no});
+   }finally{db.close()}
+  });
+  assert.equal(calls.length,0);
+  await page.getByRole('button',{name:'Comparer mes sorties'}).click();await page.locator('#response').click();
+  await page.locator('#code:not(:empty)').waitFor();
+  const line='R21K · EU · LISTE-OK · REVOCATION-200 · Q · '+expected;
+  assert.equal(await page.locator('#code').textContent(),line);
+  assert.match(await page.locator('#sport').textContent(),/Sur route · 1/);
+  if(name==='week-seed')assert.match(await page.locator('#sport').textContent(),/Probablement déjà présentes · 1/);
+  else assert.doesNotMatch(await page.locator('#sport').textContent(),/Sans correspondance/);
+  assert.equal(await page.evaluate(async()=>(await indexedDB.databases()).length),name==='week-none'?0:1);
+  assert.equal(await page.evaluate(()=>localStorage.length),1);
+  assert.equal(await page.evaluate(()=>sessionStorage.length),0);
+  assert.ok(!JSON.stringify(seen).match(/sample-fixture|state=|code=|error=|fixture-only|123456789012345678|Unshared/));
+  await page.getByRole('button',{name:'Copier le résultat'}).click();await page.getByText('Résultat copié').waitFor();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),line);
+  await page.reload();await page.locator('#code:not(:empty)').waitFor();
+  assert.deepEqual(calls,['resource','issuer','authorize','exchange','initialize','notifications/initialized','tools/list','querySportRecords','revoke']);
+  assert.deepEqual(faults,[]);
+  console.log('RESULT-UI R21K '+name+' one list, no FIT, no repeated call, no private fields copied');
  }
 }finally{await browser?.close();server.close()}

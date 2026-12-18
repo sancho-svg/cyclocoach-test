@@ -3,7 +3,7 @@ async function processReturn(){
  const query=location.search,fragment=location.hash;
  history.replaceState(null,'',location.pathname);
  if(window.top!==window.self||!isSecureContext||location.origin+location.pathname!=='https://sancho-svg.github.io/cyclocoach-test/coros-sync/retour.html')return {status:'ADRESSE'};
- const {slot,localSlot,rideSlot,finishTemporary}=await import('./temporaire.mjs?v=21h');
+ const {slot,localSlot,rideSlot,finishTemporary}=await import('./temporaire.mjs?v=21k');
  if(sessionStorage.getItem(rideSlot)!==null){
   if(sessionStorage.getItem(slot)!==null||sessionStorage.getItem(localSlot)!==null){
    for(const k of [slot,localSlot,rideSlot])sessionStorage.removeItem(k);
@@ -17,8 +17,10 @@ async function processReturn(){
  if(sessionStorage.getItem(localSlot)!==null){
   const mode=document.documentElement.dataset.local==='r21f2'?'local':'direct';
   const channel=query&&fragment?'MIXTE':query?'Q':fragment?'F':'VIDE';
+  let listing=false;
+  try{listing=Object.hasOwn(JSON.parse(sessionStorage.getItem(localSlot)),'range')}catch{}
   const report=await finishTemporary(localStorage,sessionStorage,query,fragment,fetch,Date.now(),mode);
-  return {...report,v2:true,channel};
+  return {...report,v2:true,channel,listing};
  }
  if(sessionStorage.getItem(slot)!==null)return finishTemporary(localStorage,sessionStorage,query,fragment);
  const old=await import('./controle.mjs');
@@ -56,8 +58,24 @@ function finish(line){
   catch{el('after').textContent='Appui long sur la ligne verte pour la copier.'}
  };
 }
-const line=(r.indoor?'R21H':r.ride?'R21G':r.legacy?'R21E':r.v2?'R21F2':'R21F')+' · EU · '+r.status+(r.cleanup?' · '+r.cleanup:'')+(r.channel?' · '+r.channel:'');
-if(!r.indoor||!r.candidate)finish(line);
+const line=(r.listing?'R21K':r.indoor?'R21H':r.ride?'R21G':r.legacy?'R21E':r.v2?'R21F2':'R21F')+' · EU · '+r.status+(r.cleanup?' · '+r.cleanup:'')+(r.channel?' · '+r.channel:'');
+if(r.listing){
+ if(r.batch){
+  el('heading').textContent='Comparaison locale';
+  el('guide').textContent='Liste reçue. Vérification des archives de Chrome en lecture seule. Garde cet onglet ouvert.';
+  try{
+   const {show}=await import('./semaine-resultat.mjs');
+   const code=await show(r.batch,el,label);
+   finish(line+' · '+code);
+  }catch{el('guide').textContent=label;finish(line+' · INDEX-A-VERIFIER')}
+  finally{r.batch=null}
+ }else{
+  el('heading').textContent='Comparaison interrompue';
+  el('guide').textContent=label+' Aucun import. Copie le résultat sans relancer la connexion.';
+  finish(line);
+ }
+}
+else if(!r.indoor||!r.candidate)finish(line);
 else{
  try{
   const {offlineCheck}=await import('./relecture.mjs');

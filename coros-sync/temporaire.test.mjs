@@ -169,3 +169,19 @@ test('R21H permission, reference and sport bound to explicit attempt',async()=>{
   assert.equal(result.status,'ETAT');assert.equal(requests,0);
  }
 });
+test('R21K list only: user action, callback protection, day range and tamper checks',async()=>{
+ const l=storage(),s=storage();l.setItem(saved,JSON.stringify(record));
+ const {week}=await import('./semaine.mjs');
+ const now=Date.now(),span=week(now);
+ const go=(scope,range,controlled=true)=>startTemporary(l,s,scope,async u=>Response.json(u.endsWith('/mcp')?{resource,authorization_servers:[eu],scopes_supported:['mcp.tools']}:meta),now,controlled,null,null,range);
+ assert.equal((await go(true,span)).status,'ACCORD');
+ assert.equal((await go('READ-WEEK-ONLY',span,false)).status,'ACCORD');
+ assert.equal((await go('READ-WEEK-ONLY',{...span,first:'2012-01-01'})).status,'PERIODE');
+ for(const edit of [v=>delete v.range,v=>v.range.first='1999-01-01']){
+  const start=await go('READ-WEEK-ONLY',span);
+  const c=JSON.parse(s.getItem(localSlot));edit(c);s.setItem(localSlot,JSON.stringify(c));
+  let n=0;const state=new URL(start.url).searchParams.get('state');
+  const r=await finishTemporary(l,s,'?state='+state+'&code=mock','',()=>n++,now,'local');
+  assert.equal(r.cleanup,'SANS-ECHANGE');assert.equal(n,0);
+ }
+});
