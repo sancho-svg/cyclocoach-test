@@ -1,0 +1,26 @@
+name: CycloCoach AI — audit des candidate historique R22P
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'migration-r22p/**'
+      - '.github/workflows/migration-r22p.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Tester la qualification des FIT
+        run: node --test migration-r22p/audit.test.mjs
+      - name: Installer Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cyclocoach-ci" --no-audit --no-fund --save-exact playwright@1.56.1
+          "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install chromium
+      - name: Contrôler les classifications fictives
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node migration-r22p/browser.mjs
