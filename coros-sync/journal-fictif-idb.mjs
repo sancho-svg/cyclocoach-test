@@ -31,3 +31,10 @@ export function fixtureAdapter(){
   })
  });
 }
+// Reset only this isolated, explicitly fictional database.
+export function resetFixture(){
+ return navigator.locks.request(DB,{mode:'exclusive',signal:AbortSignal.timeout(10000)},()=>new Promise((ok,no)=>{
+  const r=indexedDB.deleteDatabase(DB);
+  r.onsuccess=()=>ok();r.onerror=r.onblocked=()=>no(Error('NETTOYAGE'));
+ }));
+}

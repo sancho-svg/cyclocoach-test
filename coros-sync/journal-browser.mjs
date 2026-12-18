@@ -6,11 +6,11 @@ import {resolve,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 const {chromium}=await import(pathToFileURL(resolve(process.env.CYCLOCOACH_PLAYWRIGHT,'node_modules/playwright/index.mjs')).href);
-const permitted=new Set(['/journal-session.mjs','/session.mjs','/journal-fictif-idb.mjs']);
+const permitted=new Set(['/journal-session.mjs','/session.mjs','/journal-fictif-idb.mjs','/journal-test.html','/journal-test.mjs']);
 const server=createServer(async(req,res)=>{
  if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>R21N fixture</title>');return}
  if(!permitted.has(req.url)){res.writeHead(404);res.end();return}
- res.writeHead(200,{'Content-Type':'text/javascript'});
+ res.writeHead(200,{'Content-Type':req.url.endsWith('.html')?'text/html':'text/javascript'});
  res.end(await readFile(new URL('.'+req.url,import.meta.url)));
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -63,6 +63,20 @@ try{
  assert.equal(race.reduce((a,b)=>a+b.count,0),1);assert.deepEqual(race.map(r=>r.action).sort(),['COMPLETE','READY']);
  assert.equal(await p.evaluate(async()=>{const {fixtureAdapter}=await import('/journal-fictif-idb.mjs');return (await fixtureAdapter().read()).state.phase}),'ready');
  console.log('RESULT-UI R21N actual two-tab IndexedDB/Web Locks: one rotation OK');
+ await q.close();
+ await p.goto(url+'/journal-test.html');
+ await p.getByRole('button',{name:'Préparer le test'}).click();
+ await p.getByRole('heading',{name:'Ferme Chrome maintenant'}).waitFor();
+ assert.equal(await p.locator('button:enabled').count(),0);
+ await ctx.close();ctx=null;
+ p=await start();await p.goto(url+'/journal-test.html');
+ await p.getByRole('button',{name:'Vérifier la reprise'}).click();
+ await p.getByText('R21N · SIM · REPRISE-OK · ANCIEN-ACCES-BLOQUE · EFFACE').waitFor();
+ assert.equal(await p.locator('button:enabled').count(),1);
+ assert.equal(await p.evaluate(async()=>(await indexedDB.databases()).length),0);
+ await p.setViewportSize({width:320,height:680});
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ console.log('RESULT-UI R21N guided phone flow, full browser reopen, cleanup OK');
 }finally{
  await ctx?.close();server.close();await rm(directory,{recursive:true,force:true});
 }
