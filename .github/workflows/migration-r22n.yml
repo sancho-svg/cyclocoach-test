@@ -1,0 +1,26 @@
+name: CycloCoach AI — audit des données complémentaires R22N
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'migration-r22n/**'
+      - '.github/workflows/migration-r22n.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Tester l’inventaire sans valeurs
+        run: node --test migration-r22n/inventory.test.mjs
+      - name: Installer Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cyclocoach-ci" --no-audit --no-fund --save-exact playwright@1.56.1
+          "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install chromium
+      - name: Contrôler l’inventaire fictif et les refus
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node migration-r22n/browser.mjs
