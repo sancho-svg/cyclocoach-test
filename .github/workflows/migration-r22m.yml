@@ -1,0 +1,26 @@
+name: CycloCoach AI — audit des anciennes générations R22M
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'migration-r22m/**'
+      - '.github/workflows/migration-r22m.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Tester la couverture des originaux
+        run: node --test migration-r22m/audit.test.mjs
+      - name: Installer Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cyclocoach-ci" --no-audit --no-fund --save-exact playwright@1.56.1
+          "$RUNNER_TEMP/cyclocoach-ci/node_modules/.bin/playwright" install chromium
+      - name: Contrôler quatre sauvegardes fictives et les refus
+        run: CYCLOCOACH_PLAYWRIGHT="$RUNNER_TEMP/cyclocoach-ci" node migration-r22m/browser.mjs
