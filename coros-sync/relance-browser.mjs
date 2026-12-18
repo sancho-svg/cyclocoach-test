@@ -14,7 +14,7 @@ import {week} from './semaine.mjs';
 import {paris} from './sortie.mjs';
 const selected=paris(1531065600000);
 const helpers=['banc-r8f2-stockage/storage.mjs','banc-r9j-collection/collection.mjs','banc-r8c2-preuves/sources.mjs','banc-r8b-sources/zip.mjs','banc-r8a-inventaire/inventory.mjs','banc-r4p18/historique/a22v3--historique--fit.mjs','banc-r4p18/historique/a22v3--historique--activity.mjs','banc-r8c2-preuves/evidence.mjs','fit.mjs','activity.mjs','banc-r4p18/historique/a22v3--a11--fit-bridge.mjs','banc-r21a-bilan-coros/fit-energy.mjs','banc-r21a-bilan-coros/bilan.mjs'];
-const files=['ajout.html','ajout-ui.mjs','ajout-local.mjs','ajout-resultat.mjs','catalogue-local.mjs','choix.mjs','manquante.mjs','continuite/rapprochement.mjs','semaine.html','semaine-ui.mjs','semaine.mjs','semaine-local.mjs','semaine-resultat.mjs','interieur.html','interieur-ui.mjs','relecture.mjs','sortie.html','sortie-ui.mjs','sortie.mjs','relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
+const files=['verification/index.html','verification/page.mjs','verification/affichage.mjs','verification/worker.mjs','verification/bilan.mjs','verification/lecture.mjs','verification/horsligne.js','verification/liste.js','ajout.html','ajout-ui.mjs','ajout-local.mjs','ajout-resultat.mjs','catalogue-local.mjs','choix.mjs','manquante.mjs','continuite/rapprochement.mjs','semaine.html','semaine-ui.mjs','semaine.mjs','semaine-local.mjs','semaine-resultat.mjs','interieur.html','interieur-ui.mjs','relecture.mjs','sortie.html','sortie-ui.mjs','sortie.mjs','relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
 const root='/cyclocoach-test/coros-sync/',seen=[];
 let base,browser;
 const server=createServer(async(req,res)=>{
@@ -302,4 +302,44 @@ try{
   assert.deepEqual(faults,[]);
  }
  console.log('RESULT-UI R21L preflight, no consent no write, verified import and backup, next scan no download OK');
+ // Reuse the two local synthetic FITs from the R21L integration test.
+ const beforeOffline=calls.slice();
+ const murl=base+'verification/index.html';
+ await page.goto(murl);
+ await page.getByRole('button',{name:'Préparer le test'}).click();
+ await page.locator('#code:not(:empty), #go:enabled').first().waitFor({timeoutMs:20000});
+ assert.equal(await page.locator('#go').textContent(),'Tester hors connexion',await page.locator('#code').textContent());
+ await ctx.setOffline(true);
+ await page.waitForFunction(()=>!navigator.onLine);
+ const seenBefore=seen.length;
+ await page.getByRole('button',{name:'Tester hors connexion'}).click();
+ await page.locator('#code:not(:empty)').waitFor({timeoutMs:15000});
+ const mline='R21M · HORS-LIGNE · FIT-OK · COPIE-OK · UNIQUE';
+ assert.equal(await page.locator('#code').textContent(),mline);
+ assert.match(await page.locator('#numbers').textContent(),/360/);
+ assert.equal(await page.locator('button:enabled').count(),1);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.getByRole('button',{name:'Copier le résultat'}).click();
+ await page.getByText('Résultat copié').waitFor();
+ assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),mline);
+ await page.close();
+ const opened=await ctx.newPage();opened.setDefaultTimeout(12000);
+ await opened.goto(murl);
+ const reopen=opened.getByRole('button',{name:'Vérifier le dernier ajout'});
+ await reopen.click();await opened.locator('#code:not(:empty)').waitFor();
+ assert.equal(await opened.locator('#code').textContent(),mline);
+ assert.equal(seen.length,seenBefore);
+ assert.deepEqual(calls,beforeOffline);
+ console.log('RESULT-UI R21M reload and fresh tab offline, saved original, duplicate and private clipboard OK');
+ await opened.evaluate(async()=>{
+  if(location.hostname!=='127.0.0.1')throw Error('Local test only');
+  const db=await new Promise((ok,no)=>{const r=indexedDB.open('cyclocoach-r9p-generations-v1');r.onerror=no;r.onsuccess=()=>ok(r.result)});
+  try{await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite');t.objectStore('snapshots').put(new Blob(['damaged fixture']),2);t.oncomplete=ok;t.onabort=no})}finally{db.close()}
+ });
+ await opened.reload();await reopen.click();await opened.locator('#code:not(:empty)').waitFor();
+ assert.equal(await opened.locator('#code').textContent(),'R21M · SAUVEGARDE');
+ assert.ok(await opened.locator('#panel').isHidden());
+ assert.equal(seen.length,seenBefore);
+ assert.deepEqual(calls,beforeOffline);
+ console.log('RESULT-UI R21M damaged local backup refused offline, no network OK');
 }finally{await browser?.close();server.close()}
