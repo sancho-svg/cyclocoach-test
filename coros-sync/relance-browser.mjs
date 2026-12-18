@@ -19,7 +19,7 @@ const root='/cyclocoach-test/coros-sync/',seen=[];
 let base,browser;
 const server=createServer(async(req,res)=>{
  const path=req.url.split('?')[0];
- if(helpers.some(h=>path==='/cyclocoach-test/'+h)||/^\/cyclocoach-test\/banc-r(?:[89][a-z0-9-]+|4p18)\/(?:historique\/)?[a-z0-9-]+\.mjs$/i.test(path)){
+ if(helpers.some(h=>path==='/cyclocoach-test/'+h)||/^\/cyclocoach-test\/banc-r(?:[5789][a-z0-9-]+|4p18)\/(?:historique\/)?[a-z0-9-]+\.mjs$/i.test(path)){
   seen.push([req.url,req.headers.referer??'']);
   res.writeHead(200,{'Content-Type':'text/javascript'});
   res.end(await readFile(new URL('../'+path.slice('/cyclocoach-test/'.length),import.meta.url)));return;
@@ -39,6 +39,7 @@ try{
  const recent=Math.floor(Date.now()/1000)-86400;
  let which='query';const calls=[],faults=[];
  const page=await ctx.newPage();page.setDefaultTimeout(7500);
+ page.on('response',r=>{if(r.status()===404&&r.url().startsWith(base.split('coros-sync/')[0])) console.log('Missing fixture module',new URL(r.url()).pathname)});
  page.on('pageerror',()=>faults.push('script'));
  await ctx.route('https://mcpeu.coros.com/**',async route=>{
   const req=route.request(),u=req.url();
