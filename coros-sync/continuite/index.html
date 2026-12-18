@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>CycloCoach AI · Reprise hors connexion</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142f34;background:#eff4f1;font:1rem/1.5 system-ui,sans-serif}
+main{width:min(100%,34rem);margin:auto;padding:clamp(16px,5vw,28px)}
+header{display:flex;align-items:center;justify-content:space-between;font-weight:800;color:#09644f}
+small{font-size:.875rem;letter-spacing:.04em}
+h1{font-size:clamp(1.7rem,7vw,2.1rem);line-height:1.13;letter-spacing:-.03em;margin:1.3rem 0 .8rem}
+p{margin:.5rem 0 1rem}
+article{margin:1rem 0;padding:1.1rem;border-radius:1rem;background:white;border:1px solid #d5e1df}
+h2{font-size:1.25rem;line-height:1.3;margin:0}
+button{color:white;background:#09634f;border:0;border-radius:.9rem;font:inherit;font-weight:750;width:100%;padding:1rem;cursor:pointer}
+button:focus-visible{outline:3px solid #ca7506;outline-offset:3px}
+button:disabled{background:#e2e8e7;color:#49616b}
+output{display:block;color:#094e40;background:#e4f6ed;border-radius:.6rem;padding:.7rem;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;user-select:all;line-height:1.7;margin-bottom:1rem}
+output:empty{display:none}footer{font-size:.94rem;color:#40606b}
+#step{display:block;font-weight:750;color:#09634f;margin-bottom:.6rem}
+</style></head>
+<body><main>
+<header>CycloCoach AI <small>R21J</small></header>
+<h1>Reprise hors connexion</h1>
+<p>À l’arrêt, sans vélo ni capteur. Aucun accès à ton compte COROS. L’essai utilise uniquement des données fictives.</p>
+<article aria-live="polite">
+<span id="step">Étape 1 sur 3</span>
+<h2 id="heading">Garde Internet activé</h2>
+<p id="guide">Le test va enregistrer ses fichiers et une session fictive chiffrée dans Chrome. Il ne touche pas à tes sorties.</p>
+<output id="code"></output>
+<button id="go" type="button" disabled>Chargement…</button>
+</article>
+<footer id="note">Garde cet onglet ouvert. Si le chargement dépasse 30 secondes, signale « chargement bloqué ».</footer>
+</main><script type="module" src="./page.mjs"></script></body></html>

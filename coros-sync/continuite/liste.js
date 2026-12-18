@@ -1,0 +1,53 @@
+self.inventory={
+ "version": "b14598f2441f41",
+ "items": [
+  [
+   "index.html",
+   "f3ecb0c6d5885e95c561d865589c780240524b7e5fe9b285c13d44e32dfe5698"
+  ],
+  [
+   "page.mjs",
+   "3e93834105d1e786c1ed2a504399870fb9f6943c1b44d721646d8355c7710854"
+  ],
+  [
+   "essai.mjs",
+   "39e7cd623edb186ad5ca769209832f2f9effb636501bf63cfac228f997985307"
+  ],
+  [
+   "rapprochement.mjs",
+   "7b973c0de1dabba55718865cd10cb34a76e4f60dac053c0594a7d7af1d90acd7"
+  ],
+  [
+   "../../banc-r21a-bilan-coros/fit-energy.mjs",
+   "5408ce8b72885a0b17b70abf574da063d7f85c870278054e9f159acad0dceafe"
+  ],
+  [
+   "../../banc-r4p18/historique/a22v3--a11--fit-bridge.mjs",
+   "57e507269ae78a864c777b746161470bc5955f937cdecd9c0fb3a8a0357db0ff"
+  ],
+  [
+   "../../fit.mjs",
+   "9aa25e66d0bd15212e91134ca7ac6fa34b3ce4c90970075809445e90f26d8df2"
+  ],
+  [
+   "../../activity.mjs",
+   "19f3c97869b4591f391eb92326dfde44f13c1388ff17f62537f2e0986485c3cd"
+  ],
+  [
+   "../../banc-r8c2-preuves/evidence.mjs",
+   "472e89b03a0b72b7def752d096b57445695863cbe7d9a372337fd3306c89bc66"
+  ],
+  [
+   "../indoor-fixture.mjs",
+   "8557c9a9dd2ba0a64324e56af30ef2ecf376fde2c6ea286935efe27888102e1c"
+  ],
+  [
+   "../session.mjs",
+   "44362922212ec161adf803a0e5d82cf7669dc04cba6cba73171ef8685f621d05"
+  ],
+  [
+   "../../banc-r21a-bilan-coros/bilan.mjs",
+   "28afd7b17d97556256c8195bf8583ee64c3a3cba46d9437be152240a0e2e56c5"
+  ]
+ ]
+};
