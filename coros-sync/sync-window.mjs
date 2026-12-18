@@ -9,7 +9,7 @@ const id=x=>typeof x==='string'&&/^\d{1,32}$/.test(x);
 const phases=['pending','check','verified','review'];
 const validRow=r=>r&&Object.keys(r).sort().join()==='end,id,pending,sport,start'&&id(r.id)&&[200,201].includes(r.sport)&&validTime(r.start)&&validTime(r.end)&&typeof r.pending==='boolean'&&(r.pending||r.end>r.start);
 const same=(a,b)=>a.id===b.id&&a.sport===b.sport&&a.start===b.start&&a.end===b.end&&a.pending===b.pending;
-const validState=s=>s&&Object.keys(s).sort().join()==='covered,queue,schema'&&s.schema==='R21O-window-v1'&&(s.covered===null||date(s.covered))&&Array.isArray(s.queue)&&s.queue.length<=10000&&new Set(s.queue.map(x=>x?.row?.id)).size===s.queue.length&&s.queue.every(x=>x&&Object.keys(x).sort().join()==='phase,row'&&validRow(x.row)&&phases.includes(x.phase)&&((x.phase==='pending')===x.row.pending||x.phase==='review'));
+export const validState=s=>s&&Object.keys(s).sort().join()==='covered,queue,schema'&&s.schema==='R21O-window-v1'&&(s.covered===null||date(s.covered))&&Array.isArray(s.queue)&&s.queue.length<=10000&&new Set(s.queue.map(x=>x?.row?.id)).size===s.queue.length&&s.queue.every(x=>x&&Object.keys(x).sort().join()==='phase,row'&&validRow(x.row)&&phases.includes(x.phase)&&((x.phase==='pending')===x.row.pending||x.phase==='review'));
 export const initialWindow=()=>({schema:'R21O-window-v1',covered:null,queue:[]});
 export function plan(s,now,online){
  if(!validState(s)||!validTime(now))return {status:'REVIEW'};

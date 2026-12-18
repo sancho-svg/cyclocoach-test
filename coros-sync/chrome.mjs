@@ -84,3 +84,5 @@ await import('./temporaire-browser.mjs');
 await import('./relance-browser.mjs');
 await import('./continuite-browser.mjs');
 await import('./journal-browser.mjs');
+
+await import('./sync-store-browser.mjs');
