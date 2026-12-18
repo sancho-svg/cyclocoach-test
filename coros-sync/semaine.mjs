@@ -61,7 +61,7 @@ export async function scan(range,send,now=Date.now()){
   return {status:'LISTE-OK',batch:{completed,pending:sorted.length-completed.length,calls}};
  }catch(e){return {status:known.has(e?.message)?e.message:'INTERRUPTION'}}
 }
-function interval(a){
+export function interval(a){
  let k;try{k=JSON.parse(a.reviewKey)}catch{check(false,'INDEX')}
  check(Array.isArray(k)&&k.length===7&&Number.isSafeInteger(k[0])&&k[0]>0&&Number.isSafeInteger(k[1])&&k[1]>0&&k[4]===2&&k[6]===a.kind&&['road','indoor','virtual'].includes(a.kind),'INDEX');
  const start=(631065600+k[0])*1000;

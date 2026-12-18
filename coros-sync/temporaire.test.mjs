@@ -185,3 +185,15 @@ test('R21K list only: user action, callback protection, day range and tamper che
   assert.equal(r.cleanup,'SANS-ECHANGE');assert.equal(n,0);
  }
 });
+test('R21L an existing list-only permission cannot become a FIT request by editing browser state',async()=>{
+ const l=storage(),s=storage();l.setItem(saved,JSON.stringify(record));
+ const {week}=await import('./semaine.mjs');
+ const now=Date.now(),span=week(now);
+ for(const allow of ['READ-WEEK-ONLY','READ-LATEST-UNMATCHED']){
+  const start=await startTemporary(l,s,allow,async u=>Response.json(u.endsWith('/mcp')?{resource,authorization_servers:[eu],scopes_supported:['mcp.tools']}:meta),now,true,null,null,span);
+  const c=JSON.parse(s.getItem(localSlot));if(c.missing)delete c.missing;else c.missing=true;
+  s.setItem(localSlot,JSON.stringify(c));let requests=0;
+  const r=await finishTemporary(l,s,'?state='+new URL(start.url).searchParams.get('state')+'&code=mock','',()=>requests++,now,'local');
+  assert.equal(requests,0);assert.equal(r.status,'ETAT');
+ }
+});

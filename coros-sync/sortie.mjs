@@ -68,7 +68,17 @@ export async function oneRide(day,send,now=Date.now(),indoor=false){
   if(!result||result.isError)return {status:'LISTE-REFUSEE'};
   const item=activity(result,day,now,sport);
   if(typeof item==='string')return {status:item};
-  const ref={labelId:item.labelId,sportType:item.sportType};
+  return readOne(item,send,now);
+ }catch{return {status:stage+'-ECHEC'}}
+}
+export async function readOne(item,send,now,keep=false){
+ let stage='RESUME';
+ try{
+  const sport=item.sportType;
+  if(![200,201].includes(sport)||typeof item.labelId!=='string'||!/^\d{1,32}$/.test(item.labelId)||
+   !Number.isSafeInteger(item.start)||!Number.isSafeInteger(item.end)||item.end<=item.start||
+   !Number.isSafeInteger(now)||item.end>now)return {status:'DATE-HEURE'};
+  const ref={labelId:item.labelId,sportType:sport};
   stage='RESUME';
   const response=await send('queryActivitySummary',ref);
   const info=summary(response,item);
@@ -88,7 +98,7 @@ export async function oneRide(day,send,now=Date.now(),indoor=false){
   const status=e.status==='ok'?(e.source==='FIT+COROS'?'FIT-VERIFIE':'FIT-ENERGIE-PARTIELLE'):
     e.status==='conflict'?'FIT-ECART-KCAL':'FIT-SANS-KCAL';
   const extra={};
-  if(sport===201&&status==='FIT-VERIFIE'){
+  if((sport===201||keep)&&status==='FIT-VERIFIE'){
    const source=text(response);
    const get=(re,max)=>{const n=Number(capture(source,re)?.[1]);return Number.isFinite(n)&&n>=0&&n<=max?n:null};
    extra.candidate={buf,fit,summary:{kcal:info.kcal,signature:fit.signature,id:ref.labelId,unit:'kcal',scope:'activity'},

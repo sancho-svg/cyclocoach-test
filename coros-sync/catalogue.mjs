@@ -39,7 +39,7 @@ async function message(r,id,max=1024*1024){
  }
  throw Error('format');
 }
-async function catalogue(bearer,request,rideDay,indoor,range){
+async function catalogue(bearer,request,rideDay,indoor,range,missing){
  let version=null,session=null;
  const timeout=AbortSignal.timeout(rideDay||range?55000:25000);
  async function send(entry){
@@ -72,10 +72,14 @@ async function catalogue(bearer,request,rideDay,indoor,range){
     if(rideDay||indoor||!found.has(methods[0]))return 'FONCTIONS-ABSENTES';
     const {scan}=await import('./semaine.mjs');
     let count=0;
-    return scan(range,args=>{
+    if(missing&&!methods.slice(0,3).every(m=>found.has(m)))return 'FONCTIONS-ABSENTES';
+    const result=await scan(range,args=>{
      if(++count>13)throw Error('limit');
      return send({method:'tools/call',id:10+count,params:{name:'querySportRecords',arguments:args}});
     });
+    if(!missing||!result.batch)return result;
+    const {downloadMissing}=await import('./manquante.mjs');
+    return downloadMissing(result.batch,(name,args)=>send({method:'tools/call',id:10+(++count),params:{name,arguments:args}}));
    }
    if(!rideDay)return 'CATALOGUE-'+methods.map(m=>found.has(m)?'1':'0').join('');
    if(!methods.slice(0,3).every(m=>found.has(m)))return 'FONCTIONS-ABSENTES';
@@ -98,7 +102,7 @@ async function retire(request,client,token,hint){
   return response.status===200;
  }catch{return false}
 }
-export async function inspectOnce(authorization,request=fetch,rideDay=null,indoor=false,range=null){
+export async function inspectOnce(authorization,request=fetch,rideDay=null,indoor=false,range=null,missing=false){
  const {id,redirect,verifier,code}=authorization;
  let t,access,refresh;
  try{
@@ -117,7 +121,7 @@ export async function inspectOnce(authorization,request=fetch,rideDay=null,indoo
   // explicit addition and on issuance of an unexpected refresh or ID token.
   if(!safeToken(access)||typeof t.token_type!=='string'||t.token_type.toLowerCase()!=='bearer')status='FORMAT-JETON';
   else if((t.scope===undefined||t.scope==='mcp.tools')&&!refresh&&!t.id_token){
-   const answer=await catalogue(access,request,rideDay,indoor,range);
+   const answer=await catalogue(access,request,rideDay,indoor,range,missing);
    if(typeof answer==='string')status=answer;
    else{status=answer.status;display=answer.display??null;candidate=answer.candidate;batch=answer.batch}
   }
@@ -128,6 +132,7 @@ export async function inspectOnce(authorization,request=fetch,rideDay=null,indoo
   if(a&&b)cleanup='REVOCATION-200';
   access=refresh=t=null;
  }
+ if(missing)return candidate&&cleanup==='REVOCATION-200'?{status,cleanup,candidate,display}:{status,cleanup};
  if(range&&batch&&cleanup==='REVOCATION-200')return {status,cleanup,batch};
  if(indoor&&candidate&&cleanup==='REVOCATION-200')return {status,cleanup,display,candidate};
  return display?{status,cleanup,display}:{status,cleanup};

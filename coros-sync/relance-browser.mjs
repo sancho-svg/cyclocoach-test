@@ -14,12 +14,12 @@ import {week} from './semaine.mjs';
 import {paris} from './sortie.mjs';
 const selected=paris(1531065600000);
 const helpers=['banc-r8f2-stockage/storage.mjs','banc-r9j-collection/collection.mjs','banc-r8c2-preuves/sources.mjs','banc-r8b-sources/zip.mjs','banc-r8a-inventaire/inventory.mjs','banc-r4p18/historique/a22v3--historique--fit.mjs','banc-r4p18/historique/a22v3--historique--activity.mjs','banc-r8c2-preuves/evidence.mjs','fit.mjs','activity.mjs','banc-r4p18/historique/a22v3--a11--fit-bridge.mjs','banc-r21a-bilan-coros/fit-energy.mjs','banc-r21a-bilan-coros/bilan.mjs'];
-const files=['semaine.html','semaine-ui.mjs','semaine.mjs','semaine-local.mjs','semaine-resultat.mjs','interieur.html','interieur-ui.mjs','relecture.mjs','sortie.html','sortie-ui.mjs','sortie.mjs','relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
+const files=['ajout.html','ajout-ui.mjs','ajout-local.mjs','ajout-resultat.mjs','catalogue-local.mjs','choix.mjs','manquante.mjs','continuite/rapprochement.mjs','semaine.html','semaine-ui.mjs','semaine.mjs','semaine-local.mjs','semaine-resultat.mjs','interieur.html','interieur-ui.mjs','relecture.mjs','sortie.html','sortie-ui.mjs','sortie.mjs','relance.html','relance-ui.mjs','protection.mjs','retour-local.js','temporaire.mjs','prepare.mjs','controle.mjs','catalogue.mjs','retour.html','retour.mjs'];
 const root='/cyclocoach-test/coros-sync/',seen=[];
 let base,browser;
 const server=createServer(async(req,res)=>{
  const path=req.url.split('?')[0];
- if(helpers.some(h=>path==='/cyclocoach-test/'+h)){
+ if(helpers.some(h=>path==='/cyclocoach-test/'+h)||/^\/cyclocoach-test\/banc-r(?:[89][a-z0-9-]+|4p18)\/(?:historique\/)?[a-z0-9-]+\.mjs$/i.test(path)){
   seen.push([req.url,req.headers.referer??'']);
   res.writeHead(200,{'Content-Type':'text/javascript'});
   res.end(await readFile(new URL('../'+path.slice('/cyclocoach-test/'.length),import.meta.url)));return;
@@ -67,6 +67,21 @@ try{
   }
   if(u===resource){
    const {id,method}=req.postDataJSON();calls.push(method);
+   if(method==='tools/call'&&which==='missing'){
+    const {name,arguments:args}=req.postDataJSON().params;calls[calls.length-1]=name;
+    const text=t=>json({jsonrpc:'2.0',id,result:{content:[{type:'text',text:t}]}});
+    if(name==='querySportRecords'){
+     if(args.sportTypeCodes.join(',')!=='200,201'||args.limit!==20)faults.push('scope');
+     return text('Sport Records (1 records)\n1. Cycling\nTime Window: startTimestamp='+recent+' | endTimestamp='+(recent+2000)+'\nLabelId: 123456789012345678 | SportType: 200');
+    }
+    if(args.labelId!=='123456789012345678'||args.sportType!==200)faults.push('target');
+    if(name==='queryActivitySummary')return text('Workout Time: 0:30:00\nDistance: 10.00 km\nTotal Time: 0:33:20\nCalories: 360 kcal');
+    if(name==='downloadActivityFitFiles'){
+     if(args.limit!==1)faults.push('limit');
+     const blob=Buffer.from(training({sub:7,start:recent-631065600})).toString('base64');
+     return json({jsonrpc:'2.0',id,result:{content:[{type:'resource',resource:{blob}}]}});
+    }
+   }
    if(method==='tools/call'&&which.startsWith('week')){
     const {name,arguments:args}=req.postDataJSON().params;calls[calls.length-1]=name;
     const {first,last}=week(Date.now());
@@ -224,4 +239,66 @@ try{
   assert.deepEqual(faults,[]);
   console.log('RESULT-UI R21K '+name+' one list, no FIT, no repeated call, no private fields copied');
  }
+ which='missing';calls.length=0;seen.length=0;
+ await page.goto(base+'ajout.html');
+ const startBtn=page.getByRole('button',{name:'Rechercher et lire un FIT'});
+ await startBtn.click();await page.locator('#code:not(:empty)').waitFor();
+ assert.equal(await page.locator('#code').textContent(),'R21L · EU · COLLECTION');
+ assert.deepEqual(calls,[]);
+ await page.evaluate(async()=>{
+  if(location.hostname!=='127.0.0.1')throw Error('Local test only');
+  const storage=await import('../banc-r8f2-stockage/storage.mjs');
+  await new Promise((ok,no)=>{const r=indexedDB.deleteDatabase(storage.DB_NAME);r.onsuccess=ok;r.onerror=no});
+  const {crc32}=await import('../banc-r8b-sources/zip.mjs');
+  const {qualifiedFixture}=await import('../banc-r4p18/historique/a22v3--a09--qualified-fixtures.mjs');
+  const {prepareBundle}=await import('../banc-r8f2-stockage/sources.mjs');
+  const live=await import('../banc-r9k-storage/store.mjs');
+  function stored(name,raw){
+ const n=new TextEncoder().encode(name),b=new Uint8Array(raw),l=30+n.length+b.length,c=46+n.length,out=new Uint8Array(l+c+22),v=new DataView(out.buffer),u16=(p,x)=>v.setUint16(p,x,true),u32=(p,x)=>v.setUint32(p,x,true),crc=crc32(b);
+ u32(0,0x04034b50);u16(4,20);u32(14,crc);u32(18,b.length);u32(22,b.length);u16(26,n.length);out.set(n,30);out.set(b,30+n.length);
+ u32(l,0x02014b50);u16(l+4,20);u16(l+6,20);u32(l+16,crc);u32(l+20,b.length);u32(l+24,b.length);u16(l+28,n.length);out.set(n,l+46);u32(l+c,0x06054b50);u16(l+c+8,1);u16(l+c+10,1);u32(l+c+12,c);u32(l+c+16,l);return out.buffer;
+}
+  const raw=qualifiedFixture({start:900000000,elapsed:100}),id=await storage.hash(raw);
+  const fit=Array.from(new Uint8Array(raw),v=>v.toString(16).padStart(2,'0')).join('');
+  const doc={format:'CycloCoach',version:1,settings:[{id:'profile',value:{rest:50,threshold:150,max:180}}],rides:[{id,fit}]};
+  const seed=await prepareBundle(new Blob([JSON.stringify(doc)]),new Blob([stored('test.fit',raw)]));
+  const db=await storage.openDB();try{await storage.addCandidate(db,seed)}finally{db.close()}
+  const db2=await live.openDB(undefined,{create:true});
+  try{await live.append(db2,seed,[new Blob([qualifiedFixture({start:900004000})])])}finally{db2.close()}
+ });
+ const num=()=>page.evaluate(async()=>{
+  const live=await import('../banc-r9k-storage/store.mjs');
+  const db=await live.openDB();try{return (await live.snapshot(db)).files.length}finally{db.close()}
+ });
+ const before=['resource','issuer','authorize','exchange','initialize','notifications/initialized','tools/list','querySportRecords'];
+ for(const scenario of ['no-confirm','confirm','already']){
+  calls.length=0;seen.length=0;
+  await page.goto(base+'ajout.html');
+  await startBtn.click();await page.locator('#response').click();
+  await page.locator('#code:not(:empty), #go:enabled').first().waitFor({timeoutMs:15000});
+  if(scenario!=='already'){
+   const button=page.getByRole('button',{name:'Ajouter et sauvegarder'});
+   assert.equal(await page.locator('#go').textContent(),'Ajouter et sauvegarder',await page.locator('#code').textContent());
+   assert.equal(await num(),1);
+   assert.deepEqual(calls,[...before,'queryActivitySummary','downloadActivityFitFiles','revoke']);
+   if(scenario==='no-confirm'){
+    await page.reload();await page.locator('#code:not(:empty)').waitFor();assert.equal(await num(),1);continue;
+   }
+   await button.click();
+   await page.locator('#code:not(:empty)').waitFor({timeoutMs:15000});
+   assert.equal(await page.locator('#code').textContent(),'R21L · EU · FIT-VERIFIE · REVOCATION-200 · Q · AJOUT-VERIFIE');
+   assert.equal(await num(),2);
+   assert.ok(await page.evaluate(async()=>{
+    const store=await import('../banc-r9p-generations/generations.mjs');
+    const db=await store.openDB();try{return (await store.validate(await store.read(db))).files.length===2}finally{db.close()}
+   }));
+  }else{
+   assert.equal(await page.locator('#code').textContent(),'R21L · EU · RIEN-A-AJOUTER · REVOCATION-200 · Q');
+   assert.deepEqual(calls,[...before,'revoke']);assert.equal(await num(),2);
+  }
+  assert.equal(await page.evaluate(()=>sessionStorage.length),0);
+  assert.ok(!JSON.stringify(seen).match(/sample-fixture|state=|code=|error=|fixture-only|123456789012345678/));
+  assert.deepEqual(faults,[]);
+ }
+ console.log('RESULT-UI R21L preflight, no consent no write, verified import and backup, next scan no download OK');
 }finally{await browser?.close();server.close()}
