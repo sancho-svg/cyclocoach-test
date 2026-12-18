@@ -119,3 +119,12 @@ La consultation ouvre les bases existantes en lecture seule. Elle compare la der
 Les valeurs de séance proviennent du FIT. La dépense horaire est calculée sur la durée active. Les courbes montrent la moyenne des relevés disponibles dans 72 intervalles de temps écoulé égaux. Un zéro de cadence est conservé. Un zéro de fréquence cardiaque est écarté. Les intervalles sans valeur exploitable ne sont pas reliés. Ces moyennes graphiques ne remplacent pas les moyennes de séance. Le code à copier ne contient ni date, ni mesure, ni identifiant.
 
 Après modification des ressources, régénérer avec node coros-sync/index-verification.mjs --write. Tests de non-régression avec node --test coros-sync/*.test.mjs et la validation Chromium du projet. Les essais réutilisent une collection fictive puis altèrent uniquement sa copie dans un profil de test local jetable.
+
+## R21N à R21Q — Continuité et séparation des environnements
+
+- [R21N](R21N.md) : journal de reprise de connexion fictif, validation Android du 18 décembre 2026.
+- [R21O](R21O.md) : couverture glissante, activités manquantes et scanner paginé en simulation, 146 tests de compatibilité réussis.
+- [R21P](R21P.md) : stockage transactionnel fictif de la file et du curseur, 154 tests de compatibilité et contrôles Chromium réussis.
+- R21Q : ouverture de l'espace dédié https://cyclocoach-ai-sancho.github.io/ ; [décision d'architecture et précautions de migration](https://github.com/cyclocoach-ai-sancho/cyclocoach-ai-sancho.github.io/blob/main/README.md).
+
+L'hôte historique reste consacré aux développements et aux tests. L'hôte dédié accueillera progressivement les fonctions validées et la future connexion COROS. La séparation des origines évite le partage automatique du stockage avec les bancs historiques ; elle ne dispense pas de contrôler les droits, les scripts, le renouvellement des autorisations et la déconnexion. Les données locales précédentes restent intactes : aucun transfert automatique ni suppression. Une migration vérifiée est à préparer. Déploiement HTTPS R21Q et stockage fictif validés, connexion réelle et application complète non transférées. Ne publier aucune donnée personnelle ni aucun secret dans les deux dépôts. Gratuité et mode manuel/hors ligne préservés.
